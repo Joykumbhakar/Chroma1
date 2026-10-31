@@ -557,66 +557,44 @@ class HomeActivity : ComponentActivity() {
                                         .navigationBarsPadding(),
                                     contentAlignment = androidx.compose.ui.Alignment.Center
                                 ) {
-                                    val bgColor = if (vm.isDarkMode) androidx.compose.ui.graphics.Color(0xFF222222).copy(alpha = 0.5f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f)
+                                    val bgColor = if (vm.isDarkMode) androidx.compose.ui.graphics.Color(0xFF1C1C1E).copy(alpha = 0.94f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.94f)
                                     val iconTint = if (vm.isDarkMode) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black
-                                    val mutedTint = iconTint.copy(alpha = 0.4f)
-                                    val primaryTint = if (vm.isDarkMode) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black
+                                    val mutedTint = iconTint.copy(alpha = 0.45f)
+                                    val primaryTint = if (vm.isDarkMode) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF007AFF)
 
-                                    val items = listOf(
-                                        Lucide.House to "Home",
-                                        Lucide.Search to "Explore",
-                                        Lucide.Globe to "Community",
-                                        Lucide.MessageCircle to "Messages",
-                                        Lucide.User to "Profile"
-                                    )
-
-                                    val tabPositions = remember { Array(5) { androidx.compose.runtime.mutableStateOf(0f to 0f) } } // Array of (xOffset, width) states
-                                    val density = androidx.compose.ui.platform.LocalDensity.current
-
-                                    val activeTabX by animateFloatAsState(
-                                        targetValue = tabPositions.getOrNull(pagerState.currentPage)?.value?.first ?: 0f,
-                                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-                                        label = "activeTabX"
-                                    )
-                                    val activeTabWidth by animateFloatAsState(
-                                        targetValue = tabPositions.getOrNull(pagerState.currentPage)?.value?.second ?: 0f,
-                                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-                                        label = "activeTabWidth"
-                                    )
-
-                                    val navShape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
-                                    val glossyBorderBrush = if (vm.isDarkMode) {
-                                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                                            colors = listOf(
-                                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f),
-                                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
-                                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.02f),
-                                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f)
-                                            )
-                                        )
-                                    } else {
-                                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                                            colors = listOf(
-                                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
-                                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.3f),
-                                                androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.04f),
-                                                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f)
-                                            )
+                                    val items = remember {
+                                        listOf(
+                                            Lucide.House to "Home",
+                                            Lucide.Search to "Explore",
+                                            Lucide.Globe to "Community",
+                                            Lucide.MessageCircle to "Messages",
+                                            Lucide.User to "Profile"
                                         )
                                     }
 
-                                    // ─── Pill drag state ────────────────────────────────────────────
+                                    val density = androidx.compose.ui.platform.LocalDensity.current
+                                    val navShape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
+                                    val navBarWidthPx = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                                    val horizontalPadPx = with(density) { 8.dp.toPx() }
+                                    val innerWidthPx = (navBarWidthPx.floatValue - horizontalPadPx * 2f).coerceAtLeast(0f)
+
+                                    // Deterministic O(1) layout math: 4 inactive tabs (weight 1f) + 1 active tab (weight 1.6f) = 5.6f
+                                    val unitWidthPx = innerWidthPx / 5.6f
+                                    val activeTabWidthPx = unitWidthPx * 1.6f
+                                    val targetTabXPx = pagerState.currentPage * unitWidthPx
+
+                                    val activeTabX by animateFloatAsState(
+                                        targetValue = targetTabXPx,
+                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                                        label = "activeTabX"
+                                    )
+
                                     var isDraggingPill by remember { androidx.compose.runtime.mutableStateOf(false) }
                                     var pillDragOffsetX by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-                                    // Captured at drag start so pointerInput closure never goes stale
                                     var dragStartTabX by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-                                    var dragStartTabWidth by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-                                    // rememberUpdatedState ensures onDragEnd always sees latest tab positions
-                                    val updatedTabPositions by androidx.compose.runtime.rememberUpdatedState(tabPositions)
-                                    val navBarWidthPx = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                                     val pillScale by animateFloatAsState(
-                                        targetValue = if (isDraggingPill) 1.10f else 1f,
-                                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                                        targetValue = if (isDraggingPill) 1.06f else 1f,
+                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                                         label = "pillScale"
                                     )
                                     val pillDisplayX = if (isDraggingPill) dragStartTabX + pillDragOffsetX else activeTabX
@@ -624,45 +602,34 @@ class HomeActivity : ComponentActivity() {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(64.dp)
+                                            .height(62.dp)
                                             .shadow(
-                                                elevation = 16.dp,
+                                                elevation = 12.dp,
                                                 shape = navShape,
-                                                spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.1f)
+                                                spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.14f)
                                             )
-                                            .hazeChild(state = hazeState, shape = navShape)
                                             .background(color = bgColor, shape = navShape)
-                                            .drawWithContent {
-                                                drawContent()
-                                                val strokeWidth = 1.5.dp.toPx()
-                                                drawRoundRect(
-                                                    brush = glossyBorderBrush,
-                                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(32.dp.toPx()),
-                                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth),
-                                                    size = size
-                                                )
-                                            }
                                             .onGloballyPositioned { navBarWidthPx.floatValue = it.size.width.toFloat() }
                                             .padding(horizontal = 8.dp)
                                     ) {
-                                        // Sliding Indicator (visual only, no touch handling)
-                                        if (activeTabWidth > 0f) {
+                                        // GPU-accelerated Sliding Indicator (Exact Apple borderless pill)
+                                        if (activeTabWidthPx > 0f) {
                                             Box(
                                                 modifier = Modifier
-                                                    .offset(x = with(density) { pillDisplayX.toDp() })
-                                                    .width(with(density) { activeTabWidth.toDp() })
+                                                    .width(with(density) { activeTabWidthPx.toDp() })
                                                     .fillMaxHeight()
-                                                    .padding(vertical = if (isDraggingPill) 6.dp else 10.dp)
+                                                    .padding(vertical = 8.dp)
                                                     .graphicsLayer {
+                                                        translationX = pillDisplayX
                                                         scaleX = pillScale
                                                         scaleY = pillScale
                                                     }
                                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
                                                     .background(
                                                         if (vm.isDarkMode)
-                                                            androidx.compose.ui.graphics.Color.White.copy(alpha = if (isDraggingPill) 0.18f else 0.1f)
+                                                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)
                                                         else
-                                                            androidx.compose.ui.graphics.Color.Black.copy(alpha = if (isDraggingPill) 0.10f else 0.05f)
+                                                            androidx.compose.ui.graphics.Color(0xFF007AFF).copy(alpha = 0.10f)
                                                     )
                                             )
                                         }
@@ -672,60 +639,24 @@ class HomeActivity : ComponentActivity() {
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                         ) {
-                                            // CORNER tabs: fixed when not active, weighted when active
-                                            // MIDDLE tabs: always weighted (absorb the expansion)
-                                            val cornerFixedWidth = 52.dp
-
                                             items.forEachIndexed { index, (icon, label) ->
                                                 val isSelected = pagerState.currentPage == index
-                                                val isCorner = index == 0 || index == 4
-
-                                                // Determine modifier: corner tabs switch between fixed and weighted
-                                                // Middle tabs are always weighted
-                                                val tabModifier = when {
-                                                    isCorner && isSelected ->
-                                                        // Active corner: expand with weight, pushes middle tabs
-                                                        Modifier
-                                                            .weight(1.8f)
-                                                            .fillMaxHeight()
-                                                            .onGloballyPositioned { coordinates ->
-                                                                tabPositions[index].value = coordinates.positionInParent().x to coordinates.size.width.toFloat()
-                                                            }
-                                                    isCorner && !isSelected ->
-                                                        // Inactive corner: fixed width, never moves
-                                                        Modifier
-                                                            .width(cornerFixedWidth)
-                                                            .fillMaxHeight()
-                                                            .onGloballyPositioned { coordinates ->
-                                                                tabPositions[index].value = coordinates.positionInParent().x to coordinates.size.width.toFloat()
-                                                            }
-                                                    else ->
-                                                        // Middle tabs: always weighted, flex to give/take space
-                                                        Modifier
-                                                            .weight(if (isSelected) 1.8f else 1f)
-                                                            .fillMaxHeight()
-                                                            .onGloballyPositioned { coordinates ->
-                                                                tabPositions[index].value = coordinates.positionInParent().x to coordinates.size.width.toFloat()
-                                                            }
-                                                }
-
                                                 Box(
-                                                    modifier = tabModifier
+                                                    modifier = Modifier
+                                                        .weight(if (isSelected) 1.6f else 1f)
+                                                        .fillMaxHeight()
                                                         .clickable(
                                                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                                             indication = null
                                                         ) {
-                                                            if (index >= 3) {
-                                                                val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-                                                                if (auth.currentUser == null) {
-                                                                    navController.navigate("login")
-                                                                    return@clickable
-                                                                }
-                                                            }
                                                             if (currentRoute != "main") {
                                                                 navController.popBackStack("main", inclusive = false)
                                                             }
-                                                            coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                                                            if (pagerState.currentPage != index) {
+                                                                coroutineScope.launch {
+                                                                    pagerState.scrollToPage(index)
+                                                                }
+                                                            }
                                                         },
                                                     contentAlignment = androidx.compose.ui.Alignment.Center
                                                 ) {
@@ -737,72 +668,58 @@ class HomeActivity : ComponentActivity() {
                                                             icon,
                                                             contentDescription = label,
                                                             tint = if (isSelected) primaryTint else mutedTint,
-                                                            modifier = Modifier.size(22.dp)
+                                                            modifier = Modifier.size(21.dp)
                                                         )
 
-                                                        androidx.compose.animation.AnimatedVisibility(
-                                                            visible = isSelected,
-                                                            enter = androidx.compose.animation.expandHorizontally() + androidx.compose.animation.fadeIn(),
-                                                            exit = androidx.compose.animation.shrinkHorizontally() + androidx.compose.animation.fadeOut()
-                                                        ) {
-                                                            Row {
-                                                                Spacer(modifier = Modifier.width(6.dp))
-                                                                Text(
-                                                                    text = label,
-                                                                    fontSize = 12.sp,
-                                                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                                                    color = primaryTint,
-                                                                    maxLines = 1,
-                                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip
-                                                                )
-                                                            }
+                                                        if (isSelected) {
+                                                            Spacer(modifier = Modifier.width(6.dp))
+                                                            Text(
+                                                                text = label,
+                                                                fontSize = 12.sp,
+                                                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                                                color = primaryTint,
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Clip
+                                                            )
                                                         }
                                                     }
                                                 }
                                             }
                                         }
 
-                                        // Transparent gesture overlay — drawn LAST so it sits on top of
-                                        // the Row's clickable items and correctly wins touch dispatch
-                                        if (activeTabWidth > 0f) {
+                                        if (activeTabWidthPx > 0f) {
                                             Box(
                                                 modifier = Modifier
-                                                    .offset(x = with(density) { pillDisplayX.toDp() })
-                                                    .width(with(density) { activeTabWidth.toDp() })
+                                                    .width(with(density) { activeTabWidthPx.toDp() })
                                                     .fillMaxHeight()
-                                                    .pointerInput(Unit) {
+                                                    .graphicsLayer { translationX = pillDisplayX }
+                                                    .pointerInput(innerWidthPx) {
                                                         detectDragGesturesAfterLongPress(
                                                             onDragStart = { _ ->
                                                                 dragStartTabX = activeTabX
-                                                                dragStartTabWidth = activeTabWidth
                                                                 isDraggingPill = true
                                                                 pillDragOffsetX = 0f
                                                             },
                                                             onDrag = { change, dragAmount ->
                                                                 change.consume()
-                                                                val maxOffset = navBarWidthPx.floatValue - dragStartTabWidth - dragStartTabX
+                                                                val maxOffset = (innerWidthPx - activeTabWidthPx - dragStartTabX).coerceAtLeast(0f)
                                                                 val minOffset = -dragStartTabX
                                                                 pillDragOffsetX = (pillDragOffsetX + dragAmount.x)
                                                                     .coerceIn(minOffset, maxOffset)
                                                             },
                                                             onDragEnd = {
-                                                                val pillCenter = dragStartTabX + pillDragOffsetX + dragStartTabWidth / 2f
-                                                                val closest = updatedTabPositions.mapIndexed { i, state ->
-                                                                    i to kotlin.math.abs((state.value.first + state.value.second / 2f) - pillCenter)
-                                                                }.minByOrNull { it.second }?.first ?: pagerState.currentPage
+                                                                val pillStart = dragStartTabX + pillDragOffsetX
+                                                                val closest = if (unitWidthPx > 0f) {
+                                                                    kotlin.math.round(pillStart / unitWidthPx).toInt().coerceIn(0, 4)
+                                                                } else pagerState.currentPage
                                                                 isDraggingPill = false
                                                                 pillDragOffsetX = 0f
-                                                                if (closest >= 3) {
-                                                                    val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-                                                                    if (auth.currentUser == null) {
-                                                                        navController.navigate("login")
-                                                                        return@detectDragGesturesAfterLongPress
-                                                                    }
-                                                                }
                                                                 if (currentRoute != "main") {
                                                                     navController.popBackStack("main", inclusive = false)
                                                                 }
-                                                                coroutineScope.launch { pagerState.animateScrollToPage(closest) }
+                                                                if (pagerState.currentPage != closest) {
+                                                                    coroutineScope.launch { pagerState.scrollToPage(closest) }
+                                                                }
                                                             },
                                                             onDragCancel = {
                                                                 isDraggingPill = false
@@ -831,13 +748,15 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
 
-                    val targetDestination = when {
-                        !hasAcceptedTerms -> "terms_agreement"
-                        isFirstLaunch || auth.currentUser == null -> "login"
-                        !prefs.getBoolean("has_completed_post_onboarding", false) -> "post_onboarding"
-                        else -> "main"
+                    val targetDestination = remember {
+                        when {
+                            !hasAcceptedTerms -> "terms_agreement"
+                            isFirstLaunch -> "login"
+                            !prefs.getBoolean("has_completed_post_onboarding", false) -> "post_onboarding"
+                            else -> "main"
+                        }
                     }
-                    NavHost(navController, startDestination = targetDestination, modifier = androidx.compose.ui.Modifier.haze(state = hazeState)) {
+                    NavHost(navController, startDestination = targetDestination, modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
                         composable("terms_agreement") {
                             com.chroma.studio.ui.screens.PrivacyPolicyTermsScreen(
                                 isFirstLaunch = !hasAcceptedTerms,
@@ -926,13 +845,13 @@ class HomeActivity : ComponentActivity() {
                         }
                     }
                 ) {
-                            val discoverVm = androidx.lifecycle.viewmodel.compose.viewModel<com.chroma.studio.viewmodel.DiscoverViewModel>()
                             val storyVm = androidx.lifecycle.viewmodel.compose.viewModel<com.chroma.studio.viewmodel.StoryViewModel>()
                             androidx.activity.compose.BackHandler(enabled = pagerState.currentPage != 0) {
-                                coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                                coroutineScope.launch { pagerState.scrollToPage(0) }
                             }
                         androidx.compose.foundation.pager.HorizontalPager(
                             state = pagerState,
+                            key = { it },
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
                             when (page) {
@@ -1086,7 +1005,9 @@ class HomeActivity : ComponentActivity() {
                         val isLoadingMore by discoverVm.isLoadingMore.collectAsState()
 
                         LaunchedEffect(Unit) {
-                            discoverVm.loadWorks()
+                            if (works.isEmpty() && !isLoading) {
+                                discoverVm.loadWorks()
+                            }
                         }
 
                         com.chroma.studio.ui.screens.DiscoverScreen(
@@ -1134,9 +1055,15 @@ class HomeActivity : ComponentActivity() {
                                 3 -> {
                                     val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
                                     if (auth.currentUser == null) {
-                                        androidx.compose.runtime.LaunchedEffect(Unit) {
-                                            navController.navigate("main") { popUpTo("main") { inclusive = true } }
-                                        }
+                                        com.chroma.studio.ui.screens.LoginScreen(
+                                            onLoginSuccess = {
+                                                prefs.edit().putBoolean("is_first_launch", false).apply()
+                                                vm.refresh()
+                                            },
+                                            onCancel = {
+                                                coroutineScope.launch { pagerState.scrollToPage(0) }
+                                            }
+                                        )
                                     } else {
                                         com.chroma.studio.chat.ChatScreen(
                                             chatViewModel = chatVm,
@@ -1157,14 +1084,13 @@ class HomeActivity : ComponentActivity() {
                         val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
                         val currentUser = auth.currentUser
                         if (currentUser == null) {
-                            // Optimistic fallback: Never display a blank screen! Render LoginScreen immediately
                             com.chroma.studio.ui.screens.LoginScreen(
                                 onLoginSuccess = {
                                     prefs.edit().putBoolean("is_first_launch", false).apply()
                                     vm.refresh()
                                 },
                                 onCancel = {
-                                    coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                                    coroutineScope.launch { pagerState.scrollToPage(0) }
                                 }
                             )
                         } else {
@@ -1215,6 +1141,7 @@ class HomeActivity : ComponentActivity() {
                             flashViewModel = flashVm,
                             onNavigateBack = { navController.popBackStack() },
                             onPostSuccess = {
+                                discoverVm.loadWorks(isRefresh = true)
                                 navController.popBackStack()
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(2)
@@ -1257,6 +1184,7 @@ class HomeActivity : ComponentActivity() {
                             },
                             onPostSuccess = {
                                 flashImportedMediaUris = emptyList()
+                                discoverVm.loadWorks(isRefresh = true)
                                 navController.popBackStack()
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(2)
@@ -1271,17 +1199,18 @@ class HomeActivity : ComponentActivity() {
                             onImportMedia = { uris ->
                                 flashImportedMediaUris = uris
                                 flashPickerVideoUri = uris.firstOrNull()
-                                navController.navigate("flash_video_editor")
+                                navController.navigate("creator_studio/flash")
                             },
                             onOpenDraft = { draft ->
                                 flashPickerVideoUri = draft.videoUri?.let { Uri.parse(it) }
                                 flashTrimStart = draft.flashTrimStartMs
                                 flashTrimEnd = draft.flashTrimEndMs
-                                navController.navigate("flash_video_editor?draftId=${draft.id}")
+                                navController.navigate("creator_studio/flash?draftId=${draft.id}")
                             },
                             onOpenSavedVideo = { videoUri ->
+                                flashImportedMediaUris = listOf(videoUri)
                                 flashPickerVideoUri = videoUri
-                                navController.navigate("flash_video_editor")
+                                navController.navigate("creator_studio/flash")
                             }
                         )
                     }
@@ -1290,14 +1219,15 @@ class HomeActivity : ComponentActivity() {
                         com.chroma.studio.ui.screens.DraftsListScreen(
                             workRepository = vm.repository,
                             onOpenDraft = { draft ->
-                                if (draft.mode.equals("flash", ignoreCase = true) || draft.videoUri != null) {
+                                val modeSlug = if (draft.mode.equals("flash", ignoreCase = true) || draft.videoUri != null) {
                                     flashPickerVideoUri = draft.videoUri?.let { Uri.parse(it) }
                                     flashTrimStart = draft.flashTrimStartMs
                                     flashTrimEnd = draft.flashTrimEndMs
-                                    navController.navigate("flash_video_editor?draftId=${draft.id}")
+                                    "flash"
                                 } else {
-                                    navController.navigate("creator_studio/${draft.mode}?draftId=${draft.id}")
+                                    draft.mode.lowercase()
                                 }
+                                navController.navigate("creator_studio/$modeSlug?draftId=${draft.id}")
                             },
                             onBack = { navController.popBackStack() }
                         )

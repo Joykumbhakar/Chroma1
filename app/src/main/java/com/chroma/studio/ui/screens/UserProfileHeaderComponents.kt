@@ -880,45 +880,34 @@ fun ProfileActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "profileBtnScale"
     )
 
-    val shape = CircleShape
-    val background = if (isPrimary) {
-        if (isPressed) Color(0xFF0066D6) else Color(0xFF007AFF)
-    } else {
-        if (isPressed) {
-            if (colors.isDark) Color(0x28FFFFFF) else Color(0xFFE5E5EA)
+    val background by androidx.compose.animation.animateColorAsState(
+        targetValue = if (isPrimary) {
+            if (isPressed) Color(0xFF0062CC) else Color(0xFF007AFF)
         } else {
-            if (colors.isDark) Color(0x18FFFFFF) else Color(0xFFF2F2F7)
-        }
-    }
-
-    val thinBorderBrush = if (isPrimary) {
-        Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.12f))
-        )
-    } else {
-        if (colors.isDark) {
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.70f), Color.Black.copy(alpha = 0.08f))
-            )
-        }
-    }
+            if (isPressed) {
+                if (colors.isDark) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)
+            } else {
+                if (colors.isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
+            }
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "profileBtnBg"
+    )
 
     Box(
         modifier = modifier
             .scale(scale)
             .height(38.dp)
-            .clip(shape)
+            .clip(CircleShape)
             .background(background)
-            .border(0.5.dp, thinBorderBrush, shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

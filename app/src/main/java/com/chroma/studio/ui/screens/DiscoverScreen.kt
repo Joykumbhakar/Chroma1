@@ -467,6 +467,7 @@ fun DiscoverScreen(
                                     showStoryGalleryPicker = true
                                 }
                                 "Work", "Create or post work" -> onPublishWork()
+                                "Drafts", "Saved Drafts" -> onNavigateToDrafts()
                             }
                         }
                     )
@@ -562,6 +563,19 @@ fun DiscoverScreen(
                                 modifier = Modifier.padding(top = 6.dp)
                             )
                         }
+                    }
+
+                    // ── COMMUNITY FEED TABS & SORT BAR ──
+                    item(key = "community_feed_tab_bar") {
+                        CommunityFeedTabBar(
+                            selectedTab = selectedFeedTab,
+                            selectedSort = selectedSortOrder,
+                            savedCount = savedWorkIds.size,
+                            trendingCount = qualifyingMasterworks.size,
+                            onSelectTab = { selectedFeedTab = it },
+                            onSelectSort = { selectedSortOrder = it },
+                            onOpenDrafts = { onNavigateToDrafts() }
+                        )
                     }
 
                     // ── INSTAGRAM-STYLE FLASH VIDEO / POST UPLOAD PROGRESS BANNER ──
@@ -663,20 +677,74 @@ fun DiscoverScreen(
                                 selectedFeedTab == CommunityFeedTab.TRENDING -> "No trending creations right now. Works require over 100 likes and 5 comments to qualify as a Trending Masterwork!"
                                 else -> "Be the first to share an inspiring creation!"
                             }
-                            AppleEmptyTabState(
-                                graphic = {
-                                    ApplePhotosGraphic(
-                                        modifier = Modifier.size(140.dp),
-                                        state = photoState,
-                                        enableClickToAnimate = true
-                                    )
-                                },
-                                title = if (selectedFeedTab == CommunityFeedTab.SAVED) "No Saved Creations" else if (selectedFeedTab == CommunityFeedTab.FOLLOWING) "No Followed Creators" else "No Posts Found",
-                                subtitle = emptySubtitle
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                AppleEmptyTabState(
+                                    graphic = {
+                                        ApplePhotosGraphic(
+                                            modifier = Modifier.size(140.dp),
+                                            state = photoState,
+                                            enableClickToAnimate = true
+                                        )
+                                    },
+                                    title = if (selectedFeedTab == CommunityFeedTab.SAVED) "No Saved Creations" else if (selectedFeedTab == CommunityFeedTab.FOLLOWING) "No Followed Creators" else "No Posts Found",
+                                    subtitle = emptySubtitle
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (searchQuery.isNotBlank() || selectedFeedTab != CommunityFeedTab.ALL) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                searchQuery = ""
+                                                isSearchExpanded = false
+                                                selectedFeedTab = CommunityFeedTab.ALL
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, colors.glassBorder),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textMain)
+                                        ) {
+                                            Icon(Lucide.RotateCcw, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Show All Posts", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                    Button(
+                                        onClick = {
+                                            if (selectedFeedTab == CommunityFeedTab.FLASH) onCreateFlash() else onCreatePost()
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF007AFF))
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selectedFeedTab == CommunityFeedTab.FLASH) Lucide.Video else Lucide.Plus,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = if (selectedFeedTab == CommunityFeedTab.FLASH) "Create Flash Video" else "Create New Post",
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
                         }
                     } else {
-                        items(filteredWorks, key = { it.id }) { work ->
+                        items(
+                            items = filteredWorks,
+                            key = { it.id },
+                            contentType = { work -> work.postType.ifBlank { "post" } }
+                        ) { work ->
                             val isFollowing = followingUserIds.contains(work.creatorId)
                             FeedPostCard(
                                 work = work,
@@ -1190,7 +1258,8 @@ fun CommunityFeedTabBar(
     savedCount: Int,
     trendingCount: Int,
     onSelectTab: (CommunityFeedTab) -> Unit,
-    onSelectSort: (CommunitySortOrder) -> Unit
+    onSelectSort: (CommunitySortOrder) -> Unit,
+    onOpenDrafts: (() -> Unit)? = null
 ) {
     val colors = LocalOscellionColors.current
     var showSortMenu by remember { mutableStateOf(false) }
@@ -1203,115 +1272,78 @@ fun CommunityFeedTabBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 4.dp),
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Horizontal scrollable clean tab items with animated Hr Line underline
+            // Horizontal scrollable exact Apple borderless pills (no borders, smooth spring animation)
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CommunityFeedTab.values().forEach { tab ->
                     val isSelected = selectedTab == tab
-                    val activeColor = if (isSelected) Color(0xFF007AFF) else colors.textMuted
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onSelectTab(tab) }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = activeColor,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = tab.label,
-                                color = if (isSelected) colors.textMain else colors.textMuted,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                            if (tab == CommunityFeedTab.SAVED && savedCount > 0) {
-                                Text(
-                                    text = "($savedCount)",
-                                    color = if (isSelected) Color(0xFF007AFF) else colors.textMuted,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-
-                        // Animated Hr Underline Indicator (Active Tab)
-                        val indicatorWidth by animateDpAsState(
-                            targetValue = if (isSelected) 32.dp else 0.dp,
-                            animationSpec = tween(280, easing = FluidCubicBezier),
-                            label = "tabIndicatorWidth"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(indicatorWidth)
-                                .height(2.dp)
-                                .background(if (isSelected) Color(0xFF007AFF) else Color.Transparent)
-                        )
+                    val labelText = if (tab == CommunityFeedTab.SAVED && savedCount > 0) {
+                        "${tab.label} ($savedCount)"
+                    } else {
+                        tab.label
                     }
+                    com.chroma.studio.ui.components.AppleBorderlessPill(
+                        label = labelText,
+                        selected = isSelected,
+                        onClick = { onSelectTab(tab) },
+                        leadingIcon = tab.icon,
+                        selectedContainerColor = Color(0xFF007AFF),
+                        unselectedContainerColor = if (colors.isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7),
+                        selectedContentColor = Color.White,
+                        unselectedContentColor = colors.textMain,
+                        compact = true
+                    )
                 }
             }
 
-            // Quick Sort Dropdown Action
+            if (onOpenDrafts != null) {
+                com.chroma.studio.ui.components.AppleBorderlessPill(
+                    label = "Drafts",
+                    selected = false,
+                    onClick = { onOpenDrafts() },
+                    leadingIcon = Lucide.FileText,
+                    unselectedContainerColor = if (colors.isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7),
+                    unselectedContentColor = colors.textMain,
+                    compact = true,
+                    modifier = Modifier.padding(end = 6.dp)
+                )
+            }
+
+            // Quick Sort Dropdown Action (Borderless Apple Pill)
             Box(
                 modifier = Modifier.padding(end = 12.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { showSortMenu = true }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Lucide.ArrowUpDown,
-                        contentDescription = "Sort Feed",
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = when (selectedSort) {
-                            CommunitySortOrder.LATEST -> "Latest"
-                            CommunitySortOrder.TOP_LIKED -> "Liked"
-                            CommunitySortOrder.MOST_REMIXED -> "Remixed"
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textMuted
-                    )
-                }
+                com.chroma.studio.ui.components.AppleBorderlessPill(
+                    label = when (selectedSort) {
+                        CommunitySortOrder.LATEST -> "Latest"
+                        CommunitySortOrder.TOP_LIKED -> "Liked"
+                        CommunitySortOrder.MOST_REMIXED -> "Remixed"
+                    },
+                    selected = false,
+                    onClick = { showSortMenu = true },
+                    leadingIcon = Lucide.ArrowUpDown,
+                    unselectedContainerColor = if (colors.isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7),
+                    unselectedContentColor = colors.textMain,
+                    compact = true
+                )
 
                 DropdownMenu(
                     expanded = showSortMenu,
                     onDismissRequest = { showSortMenu = false },
                     modifier = Modifier
-                        .background(colors.glassBg)
-                        .border(0.5.dp, colors.glassBorder, RoundedCornerShape(12.dp))
+                        .background(if (colors.isDark) Color(0xFF1C1C1E) else Color.White)
                 ) {
-                    CommunitySortOrder.values().forEach { sort ->
+                    val sortValues = CommunitySortOrder.values()
+                    sortValues.forEachIndexed { idx, sort ->
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -1334,13 +1366,16 @@ fun CommunityFeedTabBar(
                                 showSortMenu = false
                             }
                         )
+                        if (idx < sortValues.lastIndex) {
+                            com.chroma.studio.ui.components.AppleSheetHairlineDivider()
+                        }
                     }
                 }
             }
         }
 
         // Full width subtle Hr Line separating tab bar from feed content
-        HorizontalDivider(thickness = 0.5.dp, color = colors.glassBorder)
+        com.chroma.studio.ui.components.AppleSheetHairlineDivider()
     }
 }
 
@@ -1456,74 +1491,23 @@ fun CommunityGuidelinesSheet(
     val colors = LocalOscellionColors.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.bg.copy(alpha = 0.98f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 12.dp)
-                    .width(38.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.Gray.copy(alpha = 0.4f))
+            com.chroma.studio.ui.components.AppleSheetGrabberHeader(
+                title = "Oscellion Studio Creator Code",
+                subtitle = "Community Standards & Remix Lineage",
+                onClose = onDismiss
             )
         }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 20.dp)
+                .padding(bottom = 16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF007AFF).copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Lucide.ShieldCheck,
-                            contentDescription = null,
-                            tint = Color(0xFF007AFF),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "COMMUNITY STANDARDS",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF007AFF),
-                            letterSpacing = 0.5.sp
-                        )
-                        Text(
-                            text = "Chroma Studio Creator Code",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textMain
-                        )
-                    }
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                    Icon(Lucide.X, contentDescription = "Close", tint = colors.textMuted, modifier = Modifier.size(18.dp))
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = colors.glassBorder)
-            Spacer(Modifier.height(14.dp))
-
             val guidelines = listOf(
                 Triple(
                     Lucide.Sparkles,
@@ -1533,7 +1517,7 @@ fun CommunityGuidelinesSheet(
                 Triple(
                     Lucide.Shield,
                     "Visual Safety & Content Standards",
-                    "Chroma's ML safety scanner ensures real-time compliance with safe community guidelines across all video and art drops."
+                    "Oscellion's ML safety scanner ensures real-time compliance with safe community guidelines across all video and art drops."
                 ),
                 Triple(
                     Lucide.Palette,
@@ -2328,7 +2312,8 @@ fun PlusCreatePopoverMenu(
             Pair("Post", Lucide.Images),
             Pair("Flash", Lucide.Video),
             Pair("Story", Lucide.CirclePlus),
-            Pair("Work", Lucide.Palette)
+            Pair("Work", Lucide.Palette),
+            Pair("Drafts", Lucide.FileText)
         )
 
         menuItems.forEachIndexed { index, (title, icon) ->
@@ -3396,7 +3381,7 @@ private fun FeedPostModals(
             avatarUrl = resolvedAvatarUrl.takeIf { it.isNotBlank() },
             initials = (if (resolvedDisplayName.isNotBlank()) resolvedDisplayName else work.authorUsername).take(2).uppercase(),
             roleTitle = if (work.postType.equals("video", ignoreCase = true) || work.aspectRatio == "9:16") "Motion & Shader Director" else "Multidisciplinary Visual Creator",
-            bio = "Building open-source creative artifacts, zero-radius visual studies, and remixable node graphs on ChromaStudio.",
+            bio = "Building open-source creative artifacts, zero-radius visual studies, and remixable node graphs on Oscellion Studio.",
             followers = "${(work.likesCount * 3 + 1200) / 1000}.${((work.likesCount * 3) % 1000) / 100}K",
             following = "342",
             totalRemixes = totalCreatorRemixes,
@@ -4171,53 +4156,23 @@ fun PostOptionsDrawerSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.bg.copy(alpha = 0.98f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
         dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 12.dp)
-                    .width(38.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.Gray.copy(alpha = 0.4f))
+            com.chroma.studio.ui.components.AppleSheetGrabberHeader(
+                title = if (isOwner) "Manage Post" else if (work.authorDisplayName.isNotBlank()) "${work.authorDisplayName} (@${work.authorUsername})" else "@${work.authorUsername}",
+                subtitle = if (isOwner) "Your post" else "Post options",
+                onClose = onDismiss
             )
         }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
         ) {
-            // Post Context Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isOwner) "Manage Post" else if (work.authorDisplayName.isNotBlank()) "${work.authorDisplayName} (@${work.authorUsername})" else "@${work.authorUsername}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textMain,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (isOwner) "Your post" else "Post options",
-                        fontSize = 11.5.sp,
-                        color = if (isOwner) Color(0xFF007AFF) else Color(0xFF8E8E93),
-                        fontWeight = if (isOwner) FontWeight.SemiBold else FontWeight.Normal
-                    )
-                }
-            }
-
-            HorizontalDivider(thickness = 0.5.dp, color = colors.glassBorder)
 
             if (!isOwner) {
                 // NORMAL USER OPTIONS:

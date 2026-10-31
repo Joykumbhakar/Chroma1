@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,10 +15,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -568,6 +572,10 @@ val UniversalIconBrush = Brush.verticalGradient(
  * Settings List Option Icon
  * Clean thin vector icon without squircle background box (Matching Liquid Glass Design System Section 3)
  */
+/**
+ * Settings List Option Icon
+ * Uses Solid Filled Icons across all Settings screens as requested.
+ */
 @Composable
 fun AppleIconBadge(
     icon: ImageVector? = null,
@@ -575,24 +583,37 @@ fun AppleIconBadge(
     iconColor: Color = Color(0xFF0A84FF),
     iconGradient: List<Color>? = null,
     size: Dp = 22.dp,
-    hasBackground: Boolean = false,
+    hasBackground: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val solidIcon = remember(icon) {
+        icon?.let { com.chroma.studio.ui.theme.ChromaIcons.toSolidSettingsIcon(it) }
+    }
     if (hasBackground) {
-        val squircleShape = RoundedCornerShape(8.dp)
-        if (icon != null) {
+        val squircleShape = RoundedCornerShape(7.5.dp)
+        if (solidIcon != null) {
+            val bgBrush = if (iconGradient != null && iconGradient.size >= 2) {
+                Brush.verticalGradient(colors = iconGradient)
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        iconColor.copy(alpha = 0.92f),
+                        iconColor
+                    )
+                )
+            }
             Box(
                 modifier = modifier
-                    .size(30.dp)
+                    .size(29.dp)
                     .clip(squircleShape)
-                    .background(iconColor.copy(alpha = 0.14f)),
+                    .background(bgBrush),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = solidIcon,
                     contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(18.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(16.5.dp)
                 )
             }
         } else if (graphic3dId != null) {
@@ -608,27 +629,25 @@ fun AppleIconBadge(
 
             Box(
                 modifier = modifier
-                    .size(30.dp)
+                    .size(29.dp)
                     .clip(squircleShape)
-                    .background(brush)
-                    .border(1.dp, Color.White.copy(alpha = 0.42f), squircleShape),
+                    .background(brush),
                 contentAlignment = Alignment.Center
             ) {
                 Apple3DGraphicIcon(
                     id = graphic3dId,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
     } else {
-        // Clean thin icon directly rendered with zero background box
         Box(
             modifier = modifier.size(size),
             contentAlignment = Alignment.Center
         ) {
-            if (icon != null) {
+            if (solidIcon != null) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = solidIcon,
                     contentDescription = null,
                     tint = iconColor,
                     modifier = Modifier.size(size)
@@ -639,6 +658,229 @@ fun AppleIconBadge(
                     modifier = Modifier.size(size)
                 )
             }
+        }
+    }
+}
+
+/**
+ * Exact Apple-designed Borderless Pill with smooth spring scale animation.
+ * Zero borders, compact padding, crisp typography.
+ */
+@Composable
+fun AppleBorderlessPill(
+    text: String,
+    isSelected: Boolean = false,
+    selected: Boolean = isSelected,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    badgeCount: Int? = null,
+    activeColor: Color = Color(0xFF007AFF),
+    inactiveColor: Color? = null,
+    selectedBgColor: Color = activeColor,
+    unselectedBgColor: Color? = inactiveColor,
+    selectedTextColor: Color = Color.White,
+    unselectedTextColor: Color? = null,
+    compact: Boolean = false
+) {
+    val colors = LocalOscellionColors.current
+    val isDark = isSystemInDarkTheme()
+    val effectiveSelected = isSelected || selected
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
+        label = "applePillScale"
+    )
+    val bgColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (effectiveSelected) {
+            selectedBgColor
+        } else {
+            unselectedBgColor ?: if (isDark) Color(0x28767680) else Color(0x16767680)
+        },
+        animationSpec = androidx.compose.animation.core.spring(
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "applePillBg"
+    )
+    val contentColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (effectiveSelected) selectedTextColor else (unselectedTextColor ?: colors.textMain),
+        animationSpec = androidx.compose.animation.core.spring(
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "applePillFg"
+    )
+
+    Row(
+        modifier = modifier
+            .scale(scale)
+            .clip(RoundedCornerShape(9999.dp))
+            .background(bgColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(
+                horizontal = if (compact) 10.dp else 11.5.dp,
+                vertical = if (compact) 5.dp else 6.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+    ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+        Text(
+            text = text,
+            fontSize = if (compact) 11.5.sp else 12.sp,
+            fontWeight = if (effectiveSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            letterSpacing = (-0.15).sp
+        )
+        if (badgeCount != null) {
+            Text(
+                text = "$badgeCount",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = contentColor.copy(alpha = 0.78f)
+            )
+        }
+        if (trailingIcon != null) {
+            Icon(
+                imageVector = trailingIcon,
+                contentDescription = null,
+                tint = contentColor.copy(alpha = 0.75f),
+                modifier = Modifier.size(11.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun AppleBorderlessPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    badgeCount: Int? = null,
+    selectedContainerColor: Color = Color(0xFF007AFF),
+    unselectedContainerColor: Color? = null,
+    selectedContentColor: Color = Color.White,
+    unselectedContentColor: Color? = null,
+    compact: Boolean = false
+) {
+    AppleBorderlessPill(
+        text = label,
+        isSelected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        badgeCount = badgeCount,
+        selectedBgColor = selectedContainerColor,
+        unselectedBgColor = unselectedContainerColor,
+        selectedTextColor = selectedContentColor,
+        unselectedTextColor = unselectedContentColor,
+        compact = compact
+    )
+}
+
+/**
+ * Apple-style compact horizontal hairline divider (hr line) for bottom sheets and menus.
+ */
+@Composable
+fun AppleSheetHairlineDivider(
+    modifier: Modifier = Modifier,
+    startIndent: Dp = 0.dp
+) {
+    val isDark = isSystemInDarkTheme()
+    HorizontalDivider(
+        modifier = modifier.padding(start = startIndent),
+        thickness = 0.5.dp,
+        color = if (isDark) Color(0xFF38383A) else Color(0xFFE5E5EA)
+    )
+}
+
+/**
+ * Apple-style compact grabber handle for all bottom sheets & bottom menu sliders.
+ */
+@Composable
+fun AppleSheetGrabberHeader(
+    title: String? = null,
+    subtitle: String? = null,
+    onClose: (() -> Unit)? = null
+) {
+    val colors = LocalOscellionColors.current
+    val isDark = isSystemInDarkTheme()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 8.dp, bottom = 6.dp)
+                .size(width = 36.dp, height = 4.dp)
+                .clip(RoundedCornerShape(9999.dp))
+                .background(if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.18f))
+        )
+        if (!title.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textMain,
+                        letterSpacing = (-0.25).sp
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            fontSize = 12.sp,
+                            color = colors.textMuted
+                        )
+                    }
+                }
+                if (onClose != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color(0x28767680) else Color(0x16767680))
+                            .clickable { onClose() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Lucide.X,
+                            contentDescription = "Close",
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            AppleSheetHairlineDivider()
         }
     }
 }

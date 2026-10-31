@@ -171,7 +171,10 @@ fun RemixQuoteRepostSheet(
                 }
             }
 
-            // Current User Info Banner (Like Twitter / Facebook "Repasting as...")
+            AppleSheetHairlineDivider()
+            Spacer(Modifier.height(12.dp))
+
+            // Current User Info Banner (Like Twitter / Facebook "Reposting as...")
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

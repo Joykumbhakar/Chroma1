@@ -285,7 +285,7 @@ fun ProfileSettingsScreen(
                 SettingsSectionContainer(title = "APPEARANCE & THEMES") {
                     // Dark Mode Row
                     SettingsToggleRow(
-                        icon = { LucideMoon(tint = Color(0xFF5856D6), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.PaletteFilled, null, tint = Color(0xFF5856D6), modifier = Modifier.size(18.dp)) },
                         title = "Dark Mode",
                         subtitle = if (colors.isLight) "Light theme active" else "OLED Dark theme active",
                         checked = !colors.isLight,
@@ -296,7 +296,7 @@ fun ProfileSettingsScreen(
 
                     // Accent Color Row
                     SettingsActionRow(
-                        icon = { LucidePalette(tint = colors.iosBlue, size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.PaletteFilled, null, tint = colors.iosBlue, modifier = Modifier.size(18.dp)) },
                         title = "Theme Accent",
                         value = accentColor.title,
                         onClick = { onAccentCycle() }
@@ -306,7 +306,7 @@ fun ProfileSettingsScreen(
 
                     // Wallpaper Row
                     SettingsActionRow(
-                        icon = { LucideImage(tint = Color(0xFF34C759), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.CameraFilled, null, tint = Color(0xFF34C759), modifier = Modifier.size(18.dp)) },
                         title = "Chat Wallpaper",
                         value = currentWallpaper.title,
                         onClick = { onOpenWallpaperPicker() }
@@ -316,7 +316,7 @@ fun ProfileSettingsScreen(
 
                     // Bubble Style Row
                     SettingsActionRow(
-                        icon = { LucideMessageSquare(tint = Color(0xFFFF9500), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.SettingsFilled, null, tint = Color(0xFFFF9500), modifier = Modifier.size(18.dp)) },
                         title = "Bubble & Globe Design",
                         value = currentBubbleStyle.title.substringAfter(". "),
                         onClick = { onOpenAppearanceSettings() }
@@ -326,7 +326,7 @@ fun ProfileSettingsScreen(
 
                     // Message Animation Style Row
                     SettingsActionRow(
-                        icon = { LucideSparkles(tint = Color(0xFFAF52DE), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.StarFilled, null, tint = Color(0xFFAF52DE), modifier = Modifier.size(18.dp)) },
                         title = "Arrival Animation",
                         value = currentAnimationStyle.title.substringBefore(" ("),
                         onClick = { onOpenAppearanceSettings() }
@@ -339,7 +339,7 @@ fun ProfileSettingsScreen(
                 SettingsSectionContainer(title = "NOTIFICATIONS & SOUNDS") {
                     // In-App Sound Effects Toggle
                     SettingsToggleRow(
-                        icon = { LucideVolume2(tint = Color(0xFF007AFF), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.BellFilled, null, tint = Color(0xFF007AFF), modifier = Modifier.size(18.dp)) },
                         title = "Sound Effects",
                         subtitle = "Play tones for sent, received messages & reactions",
                         checked = soundsEnabled,
@@ -354,7 +354,7 @@ fun ProfileSettingsScreen(
 
                     // Haptics Toggle
                     SettingsToggleRow(
-                        icon = { LucideSmartphone(tint = Color(0xFFFF2D55), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.SmartphoneFilled, null, tint = Color(0xFFFF2D55), modifier = Modifier.size(18.dp)) },
                         title = "Haptic Feedback",
                         subtitle = "Subtle tactile vibrations on message actions",
                         checked = hapticsEnabled,
@@ -368,7 +368,7 @@ fun ProfileSettingsScreen(
 
                     // Dynamic Island Preview Toggle
                     SettingsToggleRow(
-                        icon = { LucideBell(tint = Color(0xFFFF9500), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.BellFilled, null, tint = Color(0xFFFF9500), modifier = Modifier.size(18.dp)) },
                         title = "Dynamic Island Alerts",
                         subtitle = "Show top pill overlay for active calls & audio notes",
                         checked = true,
@@ -382,7 +382,7 @@ fun ProfileSettingsScreen(
                 SettingsSectionContainer(title = "PRIVACY & SECURITY") {
                     // Read Receipts Double Ticks
                     SettingsToggleRow(
-                        icon = { LucideCheckCheck(tint = Color(0xFF007AFF), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.EyeFilled, null, tint = Color(0xFF007AFF), modifier = Modifier.size(18.dp)) },
                         title = "Read Receipts",
                         subtitle = "Send & view blue double checkmarks",
                         checked = readReceiptsEnabled,
@@ -396,7 +396,7 @@ fun ProfileSettingsScreen(
 
                     // Blocked Contacts Row
                     SettingsActionRow(
-                        icon = { LucideUserX(tint = Color(0xFFFF3B30), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.UserFilled, null, tint = Color(0xFFFF3B30), modifier = Modifier.size(18.dp)) },
                         title = "Blocked Contacts",
                         value = "${blockedChats.size}",
                         onClick = { isBlockedUsersModalOpen = true }
@@ -406,7 +406,7 @@ fun ProfileSettingsScreen(
 
                     // Screen Lock Toggle
                     SettingsToggleRow(
-                        icon = { LucideLock(tint = Color(0xFF34C759), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.LockFilled, null, tint = Color(0xFF34C759), modifier = Modifier.size(18.dp)) },
                         title = "App Screen Lock",
                         subtitle = "Require Biometrics / PIN to access conversations",
                         checked = screenLockEnabled,
@@ -420,7 +420,7 @@ fun ProfileSettingsScreen(
 
                     // End to End Encryption Status
                     SettingsActionRow(
-                        icon = { LucideShieldCheck(tint = Color(0xFF34C759), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.ShieldFilled, null, tint = Color(0xFF34C759), modifier = Modifier.size(18.dp)) },
                         title = "Encryption Status",
                         value = "Verified (Signal Protocol)",
                         onClick = { onShowToast("End-to-end encryption keys are verified") }
@@ -433,7 +433,7 @@ fun ProfileSettingsScreen(
                 SettingsSectionContainer(title = "STORAGE & DATA") {
                     // Auto-Download Media
                     SettingsActionRow(
-                        icon = { LucideDownload(tint = Color(0xFF5856D6), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.FolderFilled, null, tint = Color(0xFF5856D6), modifier = Modifier.size(18.dp)) },
                         title = "Auto-Download Media",
                         value = "Wi-Fi and Cellular",
                         onClick = { onShowToast("Media auto-download set to Wi-Fi & Cellular") }
@@ -443,14 +443,14 @@ fun ProfileSettingsScreen(
 
                     // Clear Cache Row
                     SettingsActionRow(
-                        icon = { LucideTrash(tint = Color(0xFFFF3B30), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.TrashFilled, null, tint = Color(0xFFFF3B30), modifier = Modifier.size(18.dp)) },
                         title = "Clear Cached Files",
                         value = if (cacheSizeMb > 0f) "${"%.1f".format(cacheSizeMb)} MB" else "Cleared",
                         onClick = {
                             if (cacheSizeMb > 0f) {
                                 cacheSizeMb = 0f
                                 SoundManager.playReaction()
-                                onShowToast("Cached files cleared! Freed 14.8 MB ")
+                                onShowToast("Cached files cleared! Freed 14.8 MB")
                             } else {
                                 onShowToast("Cache is already clean")
                             }
@@ -463,7 +463,7 @@ fun ProfileSettingsScreen(
             item {
                 SettingsSectionContainer(title = "ABOUT OSCELLION") {
                     SettingsActionRow(
-                        icon = { LucideInfo(tint = colors.iosBlue, size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.FileTextFilled, null, tint = colors.iosBlue, modifier = Modifier.size(18.dp)) },
                         title = "Version",
                         value = "3.4.0 (2026.10)",
                         onClick = { isAboutModalOpen = true }
@@ -472,9 +472,9 @@ fun ProfileSettingsScreen(
                     SettingsDivider()
 
                     SettingsActionRow(
-                        icon = { LucideHeart(tint = Color(0xFFFF2D55), size = 18.dp) },
+                        icon = { Icon(com.chroma.studio.ui.theme.ChromaIcons.HeartFilled, null, tint = Color(0xFFFF2D55), modifier = Modifier.size(18.dp)) },
                         title = "Designed For",
-                        value = "ChromaStudio • Apple iOS HIG",
+                        value = "Oscellion Studio • Apple iOS HIG",
                         onClick = { isAboutModalOpen = true }
                     )
                 }

@@ -296,10 +296,10 @@ fun OnlyFriendsManagementSheet(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        items(filteredUsers, key = { it.uid }) { user ->
+                        items(filteredUsers.size, key = { filteredUsers[it].uid }) { idx ->
+                            val user = filteredUsers[idx]
                             val isSelected = selectedIds.contains(user.uid)
                             OnlyFriendUserRow(
                                 user = user,
@@ -315,6 +315,9 @@ fun OnlyFriendsManagementSheet(
                                     }
                                 }
                             )
+                            if (idx < filteredUsers.lastIndex) {
+                                AppleSheetHairlineDivider(startIndent = 58.dp)
+                            }
                         }
                     }
                 }

@@ -73,15 +73,14 @@ fun BottomDrawer(vm: ChromaViewModel, modifier: Modifier = Modifier) {
             .height(animatedHeight)
             .shadow(elevation = 16.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), ambientColor = Color(0x14000000), spotColor = Color(0x14000000))
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .background(Color.White)
-            .border(0.5.dp, Color(0xFFE5E7EB), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .background(if (vm.isDarkMode) Color(0xFF1C1C1E) else Color.White)
     ) {
         Column(Modifier.fillMaxWidth()) {
-            // .drawer-handle — 36x4 grab bar, drag up/down cycles COLLAPSED/MID/FULL
+            // .drawer-handle — 36x4 Apple grab bar, drag up/down cycles COLLAPSED/MID/FULL
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
+                    .height(24.dp)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
                             onDragEnd = {
@@ -118,7 +117,7 @@ fun BottomDrawer(vm: ChromaViewModel, modifier: Modifier = Modifier) {
                     Modifier
                         .size(width = 36.dp, height = 4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFFD1D5DB))
+                        .background(if (vm.isDarkMode) Color.White.copy(alpha = 0.24f) else Color(0xFFD1D5DB))
                 )
             }
 
@@ -129,6 +128,8 @@ fun BottomDrawer(vm: ChromaViewModel, modifier: Modifier = Modifier) {
                     isDarkMode = vm.isDarkMode
                 )
             }
+
+            AppleSheetHairlineDivider()
 
             when (vm.mobileTab) {
                 MobileTab.LAYERS -> LayersPanel(

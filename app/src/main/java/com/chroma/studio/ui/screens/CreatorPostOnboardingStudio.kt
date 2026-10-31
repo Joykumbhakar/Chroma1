@@ -78,6 +78,9 @@ import com.chroma.studio.model.CreatorPostDraft
 import com.chroma.studio.model.FlashMediaType
 import com.chroma.studio.model.UserProfile
 import com.chroma.studio.ui.components.CanvasPreview
+import com.chroma.studio.ui.components.GalleryMediaTypeFilter
+import com.chroma.studio.ui.components.OscellionGalleryLayout
+import com.chroma.studio.ui.components.PrimaryGradientButton
 import com.chroma.studio.ui.theme.LocalOscellionColors
 import com.chroma.studio.viewmodel.FlashViewModel
 import com.composables.icons.lucide.*
@@ -88,7 +91,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import com.chroma.studio.ui.components.PrimaryGradientButton
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.roundToLong
@@ -112,10 +114,161 @@ enum class CreatorStudioMode {
 }
 
 enum class StudioStep {
-    STEP_0_PRE_TOOL,
-    STEP_1_PREVIEW,
-    STEP_2_DETAILS,
-    STEP_3_UPLOADING
+    STEP_SELECTION,   // 1. Inbuilt Gallery / Work Selection
+    STEP_0_PRE_TOOL,  // On-demand Advanced Photo / Video Editor (opened only when user clicks Open Editor)
+    STEP_1_PREVIEW,   // 2. Clean Editing & Preview (Ratio, Quick Filters/Adjust, Cover, Multi-slide)
+    STEP_2_DETAILS,   // 3. Add Details (Title, Caption, Tags, Mentions, Privacy)
+    STEP_3_UPLOADING  // 4. Uploading -> 5. Done
+}
+
+@Composable
+fun StudioWorkflowStepperBar(
+    currentStepNumber: Int, // 1 = Select, 2 = Edit, 3 = Details, 4 = Upload, 5 = Done
+    onStepClick: (Int) -> Unit = {}
+) {
+    val colors = LocalOscellionColors.current
+    val steps = remember {
+        listOf(
+            1 to "Select",
+            2 to "Edit",
+            3 to "Details",
+            4 to "Upload",
+            5 to "Done"
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (colors.isDark) Color(0xFF111827) else Color.White)
+            .border(BorderStroke(0.5.dp, if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        steps.forEachIndexed { index, (stepNum, label) ->
+            val isCompleted = currentStepNumber > stepNum
+            val isCurrent = currentStepNumber == stepNum
+            val canNavigate = stepNum < currentStepNumber && currentStepNumber < 4
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .then(
+                        if (canNavigate) Modifier.clickable { onStepClick(stepNum) } else Modifier
+                    )
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isCompleted -> Color(0xFF10B981)
+                                isCurrent -> Color(0xFF2563EB)
+                                else -> if (colors.isDark) Color(0xFF1F2937) else Color(0xFFE2E8F0)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isCompleted) {
+                        Icon(
+                            imageVector = Lucide.Check,
+                            contentDescription = label,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    } else {
+                        Text(
+                            text = stepNum.toString(),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCurrent) Color.White else colors.textMuted
+                        )
+                    }
+                }
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = label,
+                    fontSize = 11.5.sp,
+                    fontWeight = if (isCurrent || isCompleted) FontWeight.SemiBold else FontWeight.Normal,
+                    color = when {
+                        isCurrent -> Color(0xFF2563EB)
+                        isCompleted -> colors.textMain
+                        else -> colors.textMuted
+                    }
+                )
+            }
+
+            if (index < steps.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp)
+                        .height(1.5.dp)
+                        .background(
+                            if (currentStepNumber > stepNum) Color(0xFF10B981).copy(alpha = 0.6f)
+                            else if (colors.isDark) Color.White.copy(alpha = 0.1f)
+                            else Color(0xFFE2E8F0)
+                        )
+                )
+            }
+        }
+    }
+}
+
+fun renderEditedSlideBitmap(context: Context, slide: StudioSlide): Bitmap? {
+    val uri = slide.imageUri ?: return null
+    val rawBitmap = try {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream)
+        }
+    } catch (_: Throwable) {
+        null
+    } ?: return null
+
+    val hasAdjustments = slide.rotationDegrees != 0f ||
+        slide.brightness != 0f ||
+        slide.contrast != 1f ||
+        slide.saturation != 1f ||
+        slide.warmth != 0f ||
+        slide.filterName != "Original"
+
+    if (!hasAdjustments) return rawBitmap
+
+    return try {
+        val rot = ((slide.rotationDegrees % 360f) + 360f) % 360f
+        val swapDims = rot == 90f || rot == 270f
+        val outW = if (swapDims) rawBitmap.height else rawBitmap.width
+        val outH = if (swapDims) rawBitmap.width else rawBitmap.height
+
+        val outBitmap = Bitmap.createBitmap(outW.coerceAtLeast(1), outH.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(outBitmap)
+        val composeCm = buildStudioColorMatrix(
+            brightness = slide.brightness,
+            contrast = slide.contrast,
+            saturation = slide.saturation,
+            warmth = slide.warmth,
+            filterName = slide.filterName
+        )
+        val androidCm = android.graphics.ColorMatrix(composeCm.values)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(androidCm)
+        }
+        val matrix = android.graphics.Matrix()
+        matrix.postTranslate(-rawBitmap.width / 2f, -rawBitmap.height / 2f)
+        matrix.postRotate(rot)
+        matrix.postTranslate(outW / 2f, outH / 2f)
+        canvas.drawBitmap(rawBitmap, matrix, paint)
+        if (outBitmap != rawBitmap && !rawBitmap.isRecycled) {
+            rawBitmap.recycle()
+        }
+        outBitmap
+    } catch (_: Throwable) {
+        rawBitmap
+    }
 }
 
 data class StudioSlide(
@@ -248,7 +401,17 @@ fun CreatorPostOnboardingStudioScreen(
     var currentDraftId by remember { mutableStateOf(initialDraftId) }
 
     var studioMode by remember { mutableStateOf(initialMode) }
-    var currentStep by remember { mutableStateOf(StudioStep.STEP_0_PRE_TOOL) }
+    var currentStep by remember {
+        mutableStateOf(
+            if (initialImportedUris.isNotEmpty() || !initialDraftId.isNullOrBlank()) {
+                StudioStep.STEP_1_PREVIEW
+            } else {
+                StudioStep.STEP_SELECTION
+            }
+        )
+    }
+    var isAppendingMedia by remember { mutableStateOf(false) }
+    var showInbuiltCamera by remember { mutableStateOf(false) }
 
     // Multi vs Single mode toggle
     var isMultipleMode by remember { mutableStateOf(false) }
@@ -355,7 +518,7 @@ fun CreatorPostOnboardingStudioScreen(
     // Work Chooser Bottom Sheet / Dialog State
     var showWorkChooserSheet by remember { mutableStateOf(false) }
 
-    // Pickers
+    // Pickers (kept as fallback and for custom cover upload)
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -366,10 +529,8 @@ fun CreatorPostOnboardingStudioScreen(
             )
             slides.add(newSlide)
             currentSlideIndex = slides.lastIndex
-            // Go to Google Photos-style editor
-            currentStep = StudioStep.STEP_0_PRE_TOOL
-        } else if (slides.isEmpty()) {
-            onNavigateBack()
+            isMultipleMode = slides.size > 1
+            currentStep = StudioStep.STEP_1_PREVIEW
         }
     }
 
@@ -385,9 +546,7 @@ fun CreatorPostOnboardingStudioScreen(
                 )
             )
             currentSlideIndex = 0
-            currentStep = StudioStep.STEP_0_PRE_TOOL
-        } else if (slides.isEmpty()) {
-            onNavigateBack()
+            currentStep = StudioStep.STEP_1_PREVIEW
         }
     }
 
@@ -399,15 +558,21 @@ fun CreatorPostOnboardingStudioScreen(
         }
     }
 
-    // Load Draft if initialDraftId is provided, or initialize with imported URIs, or launch picker if slides are empty
+    // Load Draft if initialDraftId is provided, or initialize with imported URIs, or start in Inbuilt Gallery Selection
     LaunchedEffect(initialDraftId, initialImportedUris) {
         if (initialImportedUris.isNotEmpty()) {
             slides.clear()
             initialImportedUris.forEachIndexed { idx, uri ->
-                slides.add(StudioSlide(videoUri = uri, label = "Clip ${idx + 1}"))
+                if (studioMode == CreatorStudioMode.FLASH) {
+                    slides.add(StudioSlide(videoUri = uri, label = "Clip ${idx + 1}"))
+                } else {
+                    slides.add(StudioSlide(imageUri = uri, label = "Slide ${idx + 1}"))
+                }
             }
             if (slides.isNotEmpty()) {
                 currentSlideIndex = 0
+                isMultipleMode = slides.size > 1
+                currentStep = StudioStep.STEP_1_PREVIEW
             }
         } else if (!initialDraftId.isNullOrBlank()) {
             val draft = draftRepo.getDraftById(initialDraftId)
@@ -466,29 +631,13 @@ fun CreatorPostOnboardingStudioScreen(
 
                 if (slides.isNotEmpty()) {
                     currentSlideIndex = 0
-                    currentStep = if (studioMode == CreatorStudioMode.FLASH) {
-                        StudioStep.STEP_0_PRE_TOOL
-                    } else {
-                        StudioStep.STEP_1_PREVIEW
-                    }
+                    currentStep = StudioStep.STEP_1_PREVIEW
+                } else {
+                    currentStep = StudioStep.STEP_SELECTION
                 }
             }
         } else if (slides.isEmpty()) {
-            when (initialMode) {
-                CreatorStudioMode.POST -> {
-                    imagePickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                }
-                CreatorStudioMode.FLASH -> {
-                    videoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                    )
-                }
-                CreatorStudioMode.WORK -> {
-                    currentStep = StudioStep.STEP_0_PRE_TOOL
-                }
-            }
+            currentStep = StudioStep.STEP_SELECTION
         }
     }
 
@@ -541,7 +690,7 @@ fun CreatorPostOnboardingStudioScreen(
         return draftId
     }
 
-    // Instagram-style Background Publishing: immediately redirects to Community tab with progress HUD banner
+    // Interactive Step-by-Step Publishing: transitions to STEP_3_UPLOADING and displays Uploading -> Done workflow
     fun executePublish() {
         val savedDraftId = saveCurrentDraft(showToast = false)
         val initialThumbBmp = coverThumbnailBmp
@@ -553,7 +702,45 @@ fun CreatorPostOnboardingStudioScreen(
             }
         }
 
+        currentStep = StudioStep.STEP_3_UPLOADING
+        isUploadFinished = false
+        uploadErrorMessage = null
+        uploadProgress = 0.06f
+        uploadStageText = "Scanning media for community safety…"
+
+        suspend fun updateUploadState(progress: Float, stage: String) {
+            FlashUploadManager.updateProgress(progress, stage)
+            withContext(Dispatchers.Main) {
+                uploadProgress = progress
+                uploadStageText = stage
+            }
+        }
+
+        suspend fun markUploadFailed(msg: String, allowRetry: Boolean = true, retryFn: (() -> Unit)? = null) {
+            FlashUploadManager.setFailed(msg, retryAction = if (allowRetry) retryFn else null)
+            withContext(Dispatchers.Main) {
+                uploadErrorMessage = msg
+                uploadStageText = "Upload paused — attention required"
+            }
+        }
+
+        suspend fun markUploadSuccess() {
+            draftRepo.deleteDraft(savedDraftId)
+            FlashUploadManager.setSuccess("Posted! 🎉")
+            withContext(Dispatchers.Main) {
+                uploadProgress = 1f
+                uploadStageText = "Published to Community Feed!"
+                isUploadFinished = true
+                uploadErrorMessage = null
+            }
+        }
+
         fun runUpload() {
+            isUploadFinished = false
+            uploadErrorMessage = null
+            uploadProgress = 0.06f
+            uploadStageText = "Scanning media for community safety…"
+
             FlashUploadManager.startUpload(
                 thumbnailBitmap = initialThumbBmp,
                 title = targetTitle,
@@ -569,32 +756,35 @@ fun CreatorPostOnboardingStudioScreen(
                             val activeSlides = if (isMultipleMode) slides.toList() else listOfNotNull(slides.getOrNull(currentSlideIndex))
                             val imageUris = activeSlides.mapNotNull { it.imageUri }
 
-                            FlashUploadManager.updateProgress(0.12f, "Scanning images for community safety…")
+                            updateUploadState(0.14f, "Scanning images for community safety…")
                             val safetyResult = com.chroma.studio.ml.safety.ContentSafetyScanner.scanMultipleImageUris(context, imageUris)
                             if (!safetyResult.isSafe) {
-                                FlashUploadManager.setFailed("Community Guidelines violation: prohibited image content detected", retryAction = null)
+                                withContext(Dispatchers.Main) {
+                                    safetyViolationResult = safetyResult
+                                }
+                                markUploadFailed("Community Guidelines violation: prohibited image content detected", allowRetry = false)
                                 return@launch
                             }
 
-                            FlashUploadManager.updateProgress(0.25f, "Processing images…")
+                            updateUploadState(0.32f, "Applying edits & optimizing images…")
                             val bytesList = mutableListOf<ByteArray>()
                             for (slide in activeSlides) {
-                                slide.imageUri?.let { uri ->
-                                    val bitmap = try {
-                                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                                            BitmapFactory.decodeStream(stream)
-                                        }
-                                    } catch (_: Throwable) { null }
-                                    if (bitmap != null) {
-                                        val stream = ByteArrayOutputStream()
-                                        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)
-                                        bytesList.add(stream.toByteArray())
-                                        if (!bitmap.isRecycled) bitmap.recycle()
-                                    }
+                                val editedBitmap = renderEditedSlideBitmap(context, slide)
+                                if (editedBitmap != null) {
+                                    val stream = ByteArrayOutputStream()
+                                    val quality = if (highQualityUpload) 92 else 82
+                                    editedBitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
+                                    bytesList.add(stream.toByteArray())
+                                    if (!editedBitmap.isRecycled) editedBitmap.recycle()
                                 }
                             }
 
-                            FlashUploadManager.updateProgress(0.50f, "Uploading images to Cloudinary…")
+                            if (bytesList.isEmpty()) {
+                                markUploadFailed("Could not process selected photo(s). Please try again.", allowRetry = true) { runUpload() }
+                                return@launch
+                            }
+
+                            updateUploadState(0.65f, "Uploading high-resolution media to cloud…")
                             val success = discoverRepository.uploadMultiImagePost(
                                 imageBytesList = bytesList,
                                 caption = postTitle.trim(),
@@ -609,19 +799,20 @@ fun CreatorPostOnboardingStudioScreen(
                             )
 
                             if (success) {
-                                draftRepo.deleteDraft(savedDraftId)
-                                FlashUploadManager.setSuccess("Posted! 🎉")
+                                updateUploadState(0.95f, "Finalizing Community post…")
+                                delay(250)
+                                markUploadSuccess()
                             } else {
-                                FlashUploadManager.setFailed("Failed to upload post. Please try again.") { runUpload() }
+                                markUploadFailed("Failed to upload post. Please check your connection and try again.") { runUpload() }
                             }
                         }
 
                         CreatorStudioMode.WORK -> {
-                            FlashUploadManager.updateProgress(0.30f, "Compressing work vector layers…")
+                            updateUploadState(0.30f, "Compressing work vector layers…")
                             val activeSlides = if (isMultipleMode) slides.toList() else listOfNotNull(slides.getOrNull(currentSlideIndex))
                             val works = activeSlides.mapNotNull { it.work }
 
-                            FlashUploadManager.updateProgress(0.70f, "Publishing to Community…")
+                            updateUploadState(0.72f, "Publishing work to Community…")
                             val success = discoverRepository.publishMultiWork(
                                 works = works,
                                 caption = postTitle.trim(),
@@ -636,10 +827,11 @@ fun CreatorPostOnboardingStudioScreen(
                             )
 
                             if (success) {
-                                draftRepo.deleteDraft(savedDraftId)
-                                FlashUploadManager.setSuccess("Posted! 🎉")
+                                updateUploadState(0.95f, "Finalizing Community post…")
+                                delay(250)
+                                markUploadSuccess()
                             } else {
-                                FlashUploadManager.setFailed("Failed to publish work to Community.") { runUpload() }
+                                markUploadFailed("Failed to publish work to Community.") { runUpload() }
                             }
                         }
 
@@ -647,28 +839,34 @@ fun CreatorPostOnboardingStudioScreen(
                             val videoSlide = slides.firstOrNull { it.videoUri != null }
                             val videoUri = videoSlide?.videoUri
                             if (videoUri == null) {
-                                FlashUploadManager.setFailed("No video available to publish.") { runUpload() }
+                                markUploadFailed("No video available to publish.") { runUpload() }
                                 return@launch
                             }
 
                             // 1. Safety scan
-                            FlashUploadManager.updateProgress(0.08f, "Scanning video frames for community safety…")
+                            updateUploadState(0.10f, "Scanning video frames for community safety…")
                             val videoSafety = com.chroma.studio.ml.safety.ContentSafetyScanner.scanVideoUri(context, videoUri, sampleCount = 6)
                             if (!videoSafety.isSafe) {
-                                FlashUploadManager.setFailed("Community Guidelines violation: prohibited video content detected", retryAction = null)
+                                withContext(Dispatchers.Main) {
+                                    safetyViolationResult = videoSafety
+                                }
+                                markUploadFailed("Community Guidelines violation: prohibited video content detected", allowRetry = false)
                                 return@launch
                             }
 
                             if (customThumbUri != null) {
                                 val thumbSafety = com.chroma.studio.ml.safety.ContentSafetyScanner.scanImageUri(context, customThumbUri!!)
                                 if (!thumbSafety.isSafe) {
-                                    FlashUploadManager.setFailed("Community Guidelines violation in cover image", retryAction = null)
+                                    withContext(Dispatchers.Main) {
+                                        safetyViolationResult = thumbSafety
+                                    }
+                                    markUploadFailed("Community Guidelines violation in cover image", allowRetry = false)
                                     return@launch
                                 }
                             }
 
                             // 2. Trim video if needed
-                            FlashUploadManager.updateProgress(0.15f, "Preparing and trimming video…")
+                            updateUploadState(0.22f, "Preparing and trimming video…")
                             val shouldTrim = flashTrimStartMs > 100L || (flashTrimEndMs > 0L && flashTrimEndMs < flashVideoDurationMs - 100L)
                             val trimmed = if (shouldTrim) {
                                 com.chroma.studio.utils.VideoProcessor.trimVideo(
@@ -687,18 +885,18 @@ fun CreatorPostOnboardingStudioScreen(
                                     } catch (_: Throwable) { null }
                                 }
                             } ?: run {
-                                FlashUploadManager.setFailed("Video preparation and trimming failed.") { runUpload() }
+                                markUploadFailed("Video preparation and trimming failed.") { runUpload() }
                                 return@launch
                             }
 
                             // 3. Compress video
-                            FlashUploadManager.updateProgress(0.35f, "Compressing video for HD delivery…")
+                            updateUploadState(0.38f, "Optimizing video for HD delivery…")
                             val compressed = com.chroma.studio.utils.VideoProcessor.compressVideo(
                                 context, android.net.Uri.fromFile(trimmed)
                             ) ?: trimmed
 
                             // 4. Thumbnail extraction / upload
-                            FlashUploadManager.updateProgress(0.50f, "Generating cover thumbnail…")
+                            updateUploadState(0.52f, "Generating cover thumbnail…")
                             val thumbBitmap = if (customThumbUri != null) {
                                 try {
                                     val stream = context.contentResolver.openInputStream(customThumbUri!!)
@@ -720,17 +918,19 @@ fun CreatorPostOnboardingStudioScreen(
                             } else ""
 
                             // 5. Cloudinary video upload
-                            FlashUploadManager.updateProgress(0.60f, "Uploading video to Cloudinary…")
+                            updateUploadState(0.62f, "Uploading video to cloud…")
                             val videoUrl = com.chroma.studio.data.CloudinaryClient.uploadVideoFromUri(
                                 context = context,
                                 uri = android.net.Uri.fromFile(compressed),
                                 folder = "community_videos",
                                 onProgress = { p ->
-                                    val prog = 0.60f + p * 0.33f
+                                    val prog = (0.62f + p * 0.30f).coerceIn(0.62f, 0.92f)
                                     FlashUploadManager.updateProgress(prog, "Uploading video… ${(p * 100).toInt()}%")
+                                    uploadProgress = prog
+                                    uploadStageText = "Uploading video… ${(p * 100).toInt()}%"
                                 }
                             ) ?: run {
-                                FlashUploadManager.setFailed("Video upload failed. Check connection.") { runUpload() }
+                                markUploadFailed("Video upload failed. Check your connection and retry.") { runUpload() }
                                 return@launch
                             }
 
@@ -739,7 +939,7 @@ fun CreatorPostOnboardingStudioScreen(
                             trimmed.delete()
 
                             // 6. Firestore document creation
-                            FlashUploadManager.updateProgress(0.95f, "Publishing to Community…")
+                            updateUploadState(0.95f, "Publishing to Community Feed…")
                             val success = discoverRepository.uploadCommunityVideoPost(
                                 videoUrl = videoUrl,
                                 thumbnailUrl = thumbUrl,
@@ -757,25 +957,21 @@ fun CreatorPostOnboardingStudioScreen(
                             )
 
                             if (success) {
-                                draftRepo.deleteDraft(savedDraftId)
-                                FlashUploadManager.setSuccess("Posted! 🎉")
+                                markUploadSuccess()
                             } else {
-                                FlashUploadManager.setFailed("Failed to publish video to Community.") { runUpload() }
+                                markUploadFailed("Failed to publish video to Community.") { runUpload() }
                             }
                         }
                     }
                 } catch (e: Exception) {
-                    val cleanMsg = e.message ?: "Upload encountered an error"
-                    FlashUploadManager.setFailed(cleanMsg) { runUpload() }
+                    val cleanMsg = e.message ?: "Upload encountered an unexpected error"
+                    markUploadFailed(cleanMsg) { runUpload() }
                 }
             }
         }
 
-        // Trigger upload
+        // Trigger interactive upload
         runUpload()
-
-        // Immediately redirect user to Community tab (Instagram UX)
-        onPostSuccess()
     }
 
     // Thirds grid briefly on ratio change
@@ -790,21 +986,38 @@ fun CreatorPostOnboardingStudioScreen(
 
     // Back handling
     BackHandler {
-        when (currentStep) {
-            StudioStep.STEP_0_PRE_TOOL -> onNavigateBack()
-            StudioStep.STEP_1_PREVIEW -> {
-                // Return to pre-tool or exit
-                if (slides.isNotEmpty()) {
-                    currentStep = StudioStep.STEP_0_PRE_TOOL
+        when {
+            showInbuiltCamera -> {
+                showInbuiltCamera = false
+            }
+            currentStep == StudioStep.STEP_SELECTION -> {
+                if (isAppendingMedia && slides.isNotEmpty()) {
+                    isAppendingMedia = false
+                    currentStep = StudioStep.STEP_1_PREVIEW
                 } else {
                     onNavigateBack()
                 }
             }
-            StudioStep.STEP_2_DETAILS -> {
+            currentStep == StudioStep.STEP_0_PRE_TOOL -> {
+                if (slides.isNotEmpty()) {
+                    currentStep = StudioStep.STEP_1_PREVIEW
+                } else {
+                    currentStep = StudioStep.STEP_SELECTION
+                }
+            }
+            currentStep == StudioStep.STEP_1_PREVIEW -> {
+                isAppendingMedia = false
+                currentStep = StudioStep.STEP_SELECTION
+            }
+            currentStep == StudioStep.STEP_2_DETAILS -> {
                 currentStep = StudioStep.STEP_1_PREVIEW
             }
-            StudioStep.STEP_3_UPLOADING -> {
-                onPostSuccess()
+            currentStep == StudioStep.STEP_3_UPLOADING -> {
+                if (uploadErrorMessage != null && !isUploadFinished) {
+                    currentStep = StudioStep.STEP_2_DETAILS
+                } else {
+                    onPostSuccess()
+                }
             }
         }
     }
@@ -812,11 +1025,253 @@ fun CreatorPostOnboardingStudioScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(colors.bg)
     ) {
         when (currentStep) {
             // ================================================================
-            // STEP 0: PRE-STEPS (IMAGE EDITOR / VIDEO TRIMMER / WORK CHOOSER)
+            // STEP SELECTION: INBUILT GALLERY & SAVED WORKS PICKER (STAGE 1)
+            // ================================================================
+            StudioStep.STEP_SELECTION -> {
+                if (showInbuiltCamera) {
+                    com.chroma.studio.chat.ui.components.IosCameraScreen(
+                        onDismiss = { showInbuiltCamera = false },
+                        onPhotoCaptured = { uri, _ ->
+                            showInbuiltCamera = false
+                            studioMode = CreatorStudioMode.POST
+                            if (!isAppendingMedia) slides.clear()
+                            slides.add(StudioSlide(imageUri = uri, label = "Slide ${slides.size + 1}"))
+                            isMultipleMode = slides.size > 1
+                            currentSlideIndex = slides.lastIndex.coerceAtLeast(0)
+                            isAppendingMedia = false
+                            currentStep = StudioStep.STEP_1_PREVIEW
+                        },
+                        onVideoCaptured = { uri, _ ->
+                            showInbuiltCamera = false
+                            studioMode = CreatorStudioMode.FLASH
+                            selectedRatioId = "9:16"
+                            slides.clear()
+                            slides.add(StudioSlide(videoUri = uri, label = "Captured Video"))
+                            isMultipleMode = false
+                            currentSlideIndex = 0
+                            isAppendingMedia = false
+                            currentStep = StudioStep.STEP_1_PREVIEW
+                        }
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(colors.bg)
+                    ) {
+                        StudioWorkflowStepperBar(
+                            currentStepNumber = 1,
+                            onStepClick = {}
+                        )
+
+                        // Clean Mode Switcher Bar (Photos / Flash Video / Saved Works) — Exact Apple Borderless Pills
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (colors.isDark) Color(0xFF0B0F17) else Color(0xFFF2F2F7))
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val modeTabs = listOf(
+                                Triple(CreatorStudioMode.POST, "Photos", Lucide.Images),
+                                Triple(CreatorStudioMode.FLASH, "Flash Video", Lucide.Video),
+                                Triple(CreatorStudioMode.WORK, "Saved Works", Lucide.Palette)
+                            )
+                            modeTabs.forEach { (mode, label, icon) ->
+                                val isSelected = studioMode == mode
+                                val bgColor by animateColorAsState(
+                                    targetValue = when {
+                                        isSelected -> Color(0xFF007AFF)
+                                        colors.isDark -> Color(0xFF1C1C1E)
+                                        else -> Color.White
+                                    },
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "studio_mode_pill_bg"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                        .clip(CircleShape)
+                                        .background(bgColor)
+                                        .clickable {
+                                            if (studioMode != mode) {
+                                                studioMode = mode
+                                                selectedRatioId = if (mode == CreatorStudioMode.FLASH) "9:16" else "4:3"
+                                                if (!isAppendingMedia) {
+                                                    slides.clear()
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = label,
+                                            tint = if (isSelected) Color.White else colors.textMuted,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (isSelected) Color.White else colors.textMain,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            when (studioMode) {
+                                CreatorStudioMode.POST -> {
+                                    OscellionGalleryLayout(
+                                        title = if (isAppendingMedia) "Add More Photos" else "Select Photos",
+                                        badgeText = "Inbuilt Gallery",
+                                        initialSelectedUris = slides.mapNotNull { it.imageUri },
+                                        maxSelection = 10,
+                                        allowedMediaFilter = GalleryMediaTypeFilter.PHOTOS,
+                                        showCameraTile = true,
+                                        showCaptionInput = false,
+                                        onLaunchCamera = { showInbuiltCamera = true },
+                                        onClose = {
+                                            if (isAppendingMedia && slides.isNotEmpty()) {
+                                                isAppendingMedia = false
+                                                currentStep = StudioStep.STEP_1_PREVIEW
+                                            } else {
+                                                onNavigateBack()
+                                            }
+                                        },
+                                        onPhotosSelected = { selectedUris ->
+                                            if (!isAppendingMedia) {
+                                                slides.clear()
+                                            }
+                                            selectedUris.forEach { uri ->
+                                                if (slides.none { it.imageUri == uri }) {
+                                                    slides.add(
+                                                        StudioSlide(
+                                                            imageUri = uri,
+                                                            label = "Slide ${slides.size + 1}"
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                            if (slides.isNotEmpty()) {
+                                                currentSlideIndex = if (isAppendingMedia) slides.lastIndex else 0
+                                                isMultipleMode = slides.size > 1
+                                                isAppendingMedia = false
+                                                // Go directly to clean Editing & Preview stage; keep advanced editor on-demand!
+                                                currentStep = StudioStep.STEP_1_PREVIEW
+                                            }
+                                        }
+                                    )
+                                }
+
+                                CreatorStudioMode.FLASH -> {
+                                    OscellionGalleryLayout(
+                                        title = if (isAppendingMedia) "Add Video Clips" else "Select Flash Video",
+                                        badgeText = "Inbuilt Gallery",
+                                        initialSelectedUris = slides.mapNotNull { it.videoUri },
+                                        maxSelection = 10,
+                                        allowedMediaFilter = GalleryMediaTypeFilter.VIDEOS,
+                                        showCameraTile = true,
+                                        showCaptionInput = false,
+                                        onLaunchCamera = { showInbuiltCamera = true },
+                                        onClose = {
+                                            if (isAppendingMedia && slides.isNotEmpty()) {
+                                                isAppendingMedia = false
+                                                currentStep = StudioStep.STEP_1_PREVIEW
+                                            } else {
+                                                onNavigateBack()
+                                            }
+                                        },
+                                        onVideoSelected = { uri ->
+                                            if (!isAppendingMedia) {
+                                                slides.clear()
+                                            }
+                                            slides.add(
+                                                StudioSlide(
+                                                    videoUri = uri,
+                                                    label = "Clip ${slides.size + 1}"
+                                                )
+                                            )
+                                            if (slides.isNotEmpty()) {
+                                                currentSlideIndex = 0
+                                                isMultipleMode = slides.size > 1
+                                                isAppendingMedia = false
+                                                // Go directly to clean Editing & Preview stage; keep FCP video editor on-demand!
+                                                currentStep = StudioStep.STEP_1_PREVIEW
+                                            }
+                                        },
+                                        onPhotosSelected = { selectedUris ->
+                                            if (!isAppendingMedia) {
+                                                slides.clear()
+                                            }
+                                            selectedUris.forEach { uri ->
+                                                slides.add(
+                                                    StudioSlide(
+                                                        videoUri = uri,
+                                                        label = "Clip ${slides.size + 1}"
+                                                    )
+                                                )
+                                            }
+                                            if (slides.isNotEmpty()) {
+                                                currentSlideIndex = 0
+                                                isMultipleMode = slides.size > 1
+                                                isAppendingMedia = false
+                                                // Go directly to clean Editing & Preview stage; keep FCP video editor on-demand!
+                                                currentStep = StudioStep.STEP_1_PREVIEW
+                                            }
+                                        }
+                                    )
+                                }
+
+                                CreatorStudioMode.WORK -> {
+                                    WorkDraftPickerScreen(
+                                        workRepository = workRepository,
+                                        selectedWorkIds = slides.mapNotNull { it.work?.id }.toSet(),
+                                        onWorksSelected = { selectedWorks ->
+                                            slides.clear()
+                                            selectedWorks.forEachIndexed { idx, work ->
+                                                slides.add(StudioSlide(work = work, label = "Work ${idx + 1}"))
+                                                if (idx == 0 && postTitle.isBlank()) {
+                                                    postTitle = work.name
+                                                    postDescription = work.description
+                                                }
+                                            }
+                                            isMultipleMode = selectedWorks.size > 1
+                                            isAppendingMedia = false
+                                            currentStep = StudioStep.STEP_1_PREVIEW
+                                        },
+                                        onBack = {
+                                            if (isAppendingMedia && slides.isNotEmpty()) {
+                                                isAppendingMedia = false
+                                                currentStep = StudioStep.STEP_1_PREVIEW
+                                            } else {
+                                                onNavigateBack()
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ================================================================
+            // STEP 0: ON-DEMAND ADVANCED EDITORS (OPENED ONLY BY USER CLICK)
             // ================================================================
             StudioStep.STEP_0_PRE_TOOL -> {
                 when (studioMode) {
@@ -828,7 +1283,7 @@ fun CreatorPostOnboardingStudioScreen(
                             FlashPhotoEditorScreen(
                                 photoUris = postPhotoUris,
                                 initialSlideIndex = targetIndex,
-                                nextButtonLabel = "Apply",
+                                nextButtonLabel = "Apply & Return",
                                 onNext = { filterName, renderedBitmap, _ ->
                                     scope.launch {
                                         if (renderedBitmap != null && currentSlide != null) {
@@ -860,66 +1315,43 @@ fun CreatorPostOnboardingStudioScreen(
                                 },
                                 onBack = {
                                     if (slides.isEmpty()) {
-                                        onNavigateBack()
+                                        currentStep = StudioStep.STEP_SELECTION
                                     } else {
                                         currentStep = StudioStep.STEP_1_PREVIEW
                                     }
                                 }
                             )
                         } else {
-                            // Picker fallback
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(if (colors.isDark) Color(0xFF14151C) else colors.bg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        Lucide.Image,
-                                        contentDescription = null,
-                                        tint = colors.textMuted,
-                                        modifier = Modifier.size(48.dp)
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-                                    Text("No photo selected", color = colors.textMuted, fontSize = 14.sp)
-                                    Spacer(Modifier.height(16.dp))
-                                    PrimaryGradientButton(
-                                        onClick = {
-                                            imagePickerLauncher.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        },
-                                        height = 42.dp,
-                                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
-                                    ) {
-                                        Text("Select Photo", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
+                            LaunchedEffect(Unit) {
+                                currentStep = StudioStep.STEP_SELECTION
                             }
                         }
                     }
 
                     CreatorStudioMode.FLASH -> {
                         val videoSlide = slides.firstOrNull { it.videoUri != null }
-                        // Open the FCP-style editor — passes any pre-selected URI,
-                        // or null so the user can pick from inside the editor.
                         FinalCutProVideoEditorScreen(
                             initialUri = videoSlide?.videoUri,
                             initialUris = slides.mapNotNull { it.videoUri },
                             onDone = { startMs, endMs, uris ->
-                                // Update trim params
                                 flashTrimStartMs = startMs
                                 flashTrimEndMs = endMs
-                                flashVideoDurationMs = endMs - startMs
-                                // Sync all URIs back to slides
-                                slides.clear()
-                                uris.forEachIndexed { idx, uri ->
-                                    slides.add(StudioSlide(videoUri = uri, label = "Clip ${idx + 1}"))
+                                flashVideoDurationMs = (endMs - startMs).coerceAtLeast(1000L)
+                                if (uris.isNotEmpty()) {
+                                    slides.clear()
+                                    uris.forEachIndexed { idx, uri ->
+                                        slides.add(StudioSlide(videoUri = uri, label = "Clip ${idx + 1}"))
+                                    }
                                 }
                                 currentStep = StudioStep.STEP_1_PREVIEW
                             },
-                            onBack = { onNavigateBack() }
+                            onBack = {
+                                if (slides.isNotEmpty()) {
+                                    currentStep = StudioStep.STEP_1_PREVIEW
+                                } else {
+                                    currentStep = StudioStep.STEP_SELECTION
+                                }
+                            }
                         )
                     }
 
@@ -939,14 +1371,20 @@ fun CreatorPostOnboardingStudioScreen(
                                 isMultipleMode = selectedWorks.size > 1
                                 currentStep = StudioStep.STEP_1_PREVIEW
                             },
-                            onBack = { onNavigateBack() }
+                            onBack = {
+                                if (slides.isNotEmpty()) {
+                                    currentStep = StudioStep.STEP_1_PREVIEW
+                                } else {
+                                    onNavigateBack()
+                                }
+                            }
                         )
                     }
                 }
             }
 
             // ================================================================
-            // STEP 1: MAIN POST PREVIEW, RATIO & THUMBNAIL TOOLS
+            // STEP 1: CLEAN EDITING & PREVIEW STAGE (STAGE 2)
             // ================================================================
             StudioStep.STEP_1_PREVIEW -> {
                 Step1PreviewAndToolsStage(
@@ -958,6 +1396,30 @@ fun CreatorPostOnboardingStudioScreen(
                     showThirdsGrid = showThirdsGridBriefly,
                     activeToolTab = activeToolTab,
                     videoDurationMs = flashVideoDurationMs,
+                    flashTrimStartMs = flashTrimStartMs,
+                    flashTrimEndMs = flashTrimEndMs,
+                    onUpdateTrimRange = { startMs, endMs ->
+                        flashTrimStartMs = startMs
+                        flashTrimEndMs = endMs
+                    },
+                    onUpdateCurrentSlide = { updatedSlide ->
+                        if (currentSlideIndex in slides.indices) {
+                            slides[currentSlideIndex] = updatedSlide
+                        }
+                    },
+                    onRemoveSlide = { indexToRemove ->
+                        if (slides.size > 1 && indexToRemove in slides.indices) {
+                            slides.removeAt(indexToRemove)
+                            currentSlideIndex = currentSlideIndex.coerceIn(0, slides.lastIndex)
+                            isMultipleMode = slides.size > 1
+                        }
+                    },
+                    onStepBarClick = { stepNum ->
+                        if (stepNum == 1) {
+                            isAppendingMedia = false
+                            currentStep = StudioStep.STEP_SELECTION
+                        }
+                    },
                     onSlideChange = { currentSlideIndex = it },
                     onToggleMultipleMode = {
                         isMultipleMode = it
@@ -967,15 +1429,9 @@ fun CreatorPostOnboardingStudioScreen(
                     },
                     onAddMediaClick = {
                         when (studioMode) {
-                            CreatorStudioMode.POST -> {
-                                imagePickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            }
-                            CreatorStudioMode.FLASH -> {
-                                videoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                )
+                            CreatorStudioMode.POST, CreatorStudioMode.FLASH -> {
+                                isAppendingMedia = true
+                                currentStep = StudioStep.STEP_SELECTION
                             }
                             CreatorStudioMode.WORK -> {
                                 showWorkChooserSheet = true
@@ -987,14 +1443,17 @@ fun CreatorPostOnboardingStudioScreen(
                     onOpenThumbnailModal = { showThumbModal = true },
                     onEditVideo = { currentStep = StudioStep.STEP_0_PRE_TOOL },
                     onEditPhoto = { currentStep = StudioStep.STEP_0_PRE_TOOL },
-                    onCloseStudio = { onNavigateBack() },
+                    onCloseStudio = {
+                        isAppendingMedia = false
+                        currentStep = StudioStep.STEP_SELECTION
+                    },
                     onSaveAsDraft = { saveCurrentDraft(showToast = true) },
                     onNext = { currentStep = StudioStep.STEP_2_DETAILS }
                 )
             }
 
             // ================================================================
-            // STEP 2: POST DETAILS & MENTIONS
+            // STEP 2: ADD DETAILS & SETTINGS STAGE (STAGE 3)
             // ================================================================
             StudioStep.STEP_2_DETAILS -> {
                 Step2PostDetailsStage(
@@ -1049,13 +1508,22 @@ fun CreatorPostOnboardingStudioScreen(
                     onEditCover = { showThumbModal = true },
                     onEditVideo = { currentStep = StudioStep.STEP_0_PRE_TOOL },
                     onEditPhoto = { currentStep = StudioStep.STEP_0_PRE_TOOL },
+                    onStepBarClick = { stepNum ->
+                        when (stepNum) {
+                            1 -> {
+                                isAppendingMedia = false
+                                currentStep = StudioStep.STEP_SELECTION
+                            }
+                            2 -> currentStep = StudioStep.STEP_1_PREVIEW
+                        }
+                    },
                     onBack = { currentStep = StudioStep.STEP_1_PREVIEW },
                     onPost = { executePublish() }
                 )
             }
 
             // ================================================================
-            // STEP 3: BACKGROUND UPLOADING OVERLAY
+            // STEP 3: UPLOADING -> DONE STAGE (STAGES 4 & 5)
             // ================================================================
             StudioStep.STEP_3_UPLOADING -> {
                 Step3UploadingOverlayStage(
@@ -1067,32 +1535,27 @@ fun CreatorPostOnboardingStudioScreen(
                     uploadStageText = uploadStageText,
                     isUploadFinished = isUploadFinished,
                     errorMessage = uploadErrorMessage,
+                    onRetryUpload = { executePublish() },
+                    onBackToDetails = { currentStep = StudioStep.STEP_2_DETAILS },
+                    onViewInFeed = {
+                        onPostSuccess()
+                    },
                     onExitScreen = {
                         onPostSuccess()
                     },
-                    onExitApp = {
-                        (context as? Activity)?.finishAffinity()
-                    },
                     onCreateAnotherPost = {
                         slides.clear()
-                        currentStep = StudioStep.STEP_0_PRE_TOOL
                         postTitle = ""
                         postDescription = ""
                         hashtags.clear()
                         mentionedUsers.clear()
-                        when (studioMode) {
-                            CreatorStudioMode.POST -> {
-                                imagePickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            }
-                            CreatorStudioMode.FLASH -> {
-                                videoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                )
-                            }
-                            CreatorStudioMode.WORK -> {}
-                        }
+                        customThumbUri = null
+                        selectedCoverFrameMs = 0L
+                        isUploadFinished = false
+                        uploadErrorMessage = null
+                        uploadProgress = 0f
+                        isAppendingMedia = false
+                        currentStep = StudioStep.STEP_SELECTION
                     }
                 )
             }
@@ -1437,6 +1900,7 @@ fun WorkDraftPickerScreen(
     onWorksSelected: (List<ChromaWork>) -> Unit,
     onBack: () -> Unit
 ) {
+    val colors = LocalOscellionColors.current
     val allWorks = remember { workRepository.loadActiveWorks() }
     val selected = remember { mutableStateListOf<ChromaWork>() }
 
@@ -1449,25 +1913,25 @@ fun WorkDraftPickerScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(colors.bg)
     ) {
         // Top Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .background(Color.White)
-                .border(BorderStroke(1.dp, Color(0xFFE2E8F0)))
+                .background(if (colors.isDark) Color(0xFF111827) else Color.White)
+                .border(BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)))
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onBack) {
-                Icon(Lucide.ArrowLeft, contentDescription = "Back", tint = Color(0xFF0F172A), modifier = Modifier.size(22.dp))
+                Icon(Lucide.ArrowLeft, contentDescription = "Back", tint = colors.textMain, modifier = Modifier.size(22.dp))
             }
             Text(
                 text = "Choose Work & Drafts",
-                color = Color(0xFF0F172A),
+                color = colors.textMain,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1476,12 +1940,12 @@ fun WorkDraftPickerScreen(
                 enabled = selected.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFF2563EB),
-                    disabledContainerColor = Color(0xFFCBD5E1)
+                    disabledContainerColor = if (colors.isDark) Color(0xFF1F2937) else Color(0xFFCBD5E1)
                 ),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                Text("Continue (${selected.size})", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Next: Edit (${selected.size})", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -1491,11 +1955,11 @@ fun WorkDraftPickerScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                    Icon(Lucide.Palette, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(48.dp))
+                    Icon(Lucide.Palette, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text("No saved works or drafts found", color = Color(0xFF0F172A), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text("No saved works or drafts found", color = colors.textMain, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Spacer(Modifier.height(4.dp))
-                    Text("Create a new gradient work on Home canvas and save it first.", color = Color(0xFF64748B), fontSize = 13.sp, textAlign = TextAlign.Center)
+                    Text("Create a new gradient work on Home canvas and save it first.", color = colors.textMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
                 }
             }
         } else {
@@ -1533,6 +1997,7 @@ private fun WorkCardItem(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val colors = LocalOscellionColors.current
     val layers = remember(work.layersJson) {
         workRepository.deserializeLayers(work.layersJson)
     }
@@ -1544,9 +2009,9 @@ private fun WorkCardItem(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(
             width = if (isSelected) 2.dp else 1.dp,
-            color = if (isSelected) Color(0xFF2563EB) else Color(0xFFE2E8F0)
+            color = if (isSelected) Color(0xFF2563EB) else (if (colors.isDark) Color.White.copy(alpha = 0.1f) else Color(0xFFE2E8F0))
         ),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        colors = CardDefaults.cardColors(containerColor = if (colors.isDark) Color(0xFF1F2937) else Color.White)
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(
@@ -1580,7 +2045,7 @@ private fun WorkCardItem(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = work.name.ifBlank { "Untitled Work" },
-                color = Color(0xFF0F172A),
+                color = colors.textMain,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1588,7 +2053,7 @@ private fun WorkCardItem(
             )
             Text(
                 text = "${layers.size} layers • ${work.canvasShape}",
-                color = Color(0xFF64748B),
+                color = colors.textMuted,
                 fontSize = 11.sp
             )
         }
@@ -1604,12 +2069,13 @@ fun WorkDraftPickerModalSheet(
     onAddWorks: (List<ChromaWork>) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = LocalOscellionColors.current
     val allWorks = remember { workRepository.loadActiveWorks() }
     val selected = remember { mutableStateListOf<ChromaWork>() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
+        containerColor = if (colors.isDark) Color(0xFF111827) else Color.White,
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     ) {
         Column(
@@ -1624,7 +2090,7 @@ fun WorkDraftPickerModalSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Add from Saved Works & Drafts", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                Text("Add from Saved Works & Drafts", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
                 Button(
                     onClick = { onAddWorks(selected.toList()) },
                     enabled = selected.isNotEmpty(),
@@ -1636,7 +2102,7 @@ fun WorkDraftPickerModalSheet(
                 }
             }
 
-            HorizontalDivider(color = Color(0xFFE2E8F0))
+            HorizontalDivider(color = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0))
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
@@ -1680,6 +2146,12 @@ fun Step1PreviewAndToolsStage(
     showThirdsGrid: Boolean,
     activeToolTab: Int,
     videoDurationMs: Long = 0L,
+    flashTrimStartMs: Long = 0L,
+    flashTrimEndMs: Long = 15000L,
+    onUpdateTrimRange: (Long, Long) -> Unit = { _, _ -> },
+    onUpdateCurrentSlide: (StudioSlide) -> Unit = {},
+    onRemoveSlide: (Int) -> Unit = {},
+    onStepBarClick: (Int) -> Unit = {},
     onSlideChange: (Int) -> Unit,
     onToggleMultipleMode: (Boolean) -> Unit,
     onAddMediaClick: () -> Unit,
@@ -1741,37 +2213,45 @@ fun Step1PreviewAndToolsStage(
                 .height(56.dp)
                 .background(if (colors.isDark) Color(0xFF111827) else Color.White)
                 .border(BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)))
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onCloseStudio) {
-                Icon(Lucide.X, contentDescription = "Close", tint = colors.textMuted, modifier = Modifier.size(20.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onCloseStudio)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+            ) {
+                Icon(Lucide.ChevronLeft, contentDescription = "Back to Gallery", tint = colors.textMain, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(2.dp))
+                Text("Gallery", color = colors.textMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
 
             Text(
                 text = when (studioMode) {
-                    CreatorStudioMode.POST -> "New Post"
-                    CreatorStudioMode.FLASH -> "New Flash Video"
-                    CreatorStudioMode.WORK -> "New Work"
+                    CreatorStudioMode.POST -> "Edit Photo Post"
+                    CreatorStudioMode.FLASH -> "Edit Flash Video"
+                    CreatorStudioMode.WORK -> "Edit Work Post"
                 },
                 color = colors.textMain,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(
                     onClick = onSaveAsDraft,
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.2f) else Color(0xFFCBD5E1)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textMain)
                 ) {
-                    Text("Draft", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("Draft", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
 
                 Button(
@@ -1782,12 +2262,18 @@ fun Step1PreviewAndToolsStage(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                 ) {
-                    Text("Next", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Next: Details", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
+
+        // ── 5-Step Progress Indicator Bar ────────────────────────────────────
+        StudioWorkflowStepperBar(
+            currentStepNumber = 2,
+            onStepClick = onStepBarClick
+        )
 
         // ── Content Body ─────────────────────────────────────────────────────
         Column(
@@ -1795,13 +2281,11 @@ fun Step1PreviewAndToolsStage(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Mode Controls (Multiple vs Single + Add Media Icon Button)
+            // Mode Controls (Multiple vs Single + On-Demand Open Editor + Add Media)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1818,11 +2302,11 @@ fun Step1PreviewAndToolsStage(
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (isMultipleMode) Color(0xFF2563EB) else Color.Transparent)
                             .clickable { onToggleMultipleMode(true) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = "Multiple (${slides.size})",
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (isMultipleMode) Color.White else colors.textMuted
                         )
@@ -1833,32 +2317,63 @@ fun Step1PreviewAndToolsStage(
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (!isMultipleMode) Color(0xFF2563EB) else Color.Transparent)
                             .clickable { onToggleMultipleMode(false) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = "Single",
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (!isMultipleMode) Color.White else colors.textMuted
                         )
                     }
                 }
 
-                // Add Media (+) Icon Button
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF2563EB))
-                        .clickable(onClick = onAddMediaClick),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Lucide.Plus, contentDescription = "Add Media", tint = Color.White, modifier = Modifier.size(18.dp))
+                    // Explicit On-Demand Advanced Editor Button (Kept aside until user clicks!)
+                    if (isVideoSlide || studioMode == CreatorStudioMode.FLASH) {
+                        OutlinedButton(
+                            onClick = {
+                                exoPlayer?.pause()
+                                isVideoPlaying = false
+                                onEditVideo()
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color(0xFF2563EB)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Lucide.Scissors, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Open Video Editor", color = Color(0xFF2563EB), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else if (currentSlide?.imageUri != null) {
+                        OutlinedButton(
+                            onClick = { onEditPhoto() },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color(0xFF2563EB)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Lucide.SlidersHorizontal, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Open Photo Editor", color = Color(0xFF2563EB), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    // Add Media (+) Icon Button
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF2563EB))
+                            .clickable(onClick = onAddMediaClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Lucide.Plus, contentDescription = "Add Media", tint = Color.White, modifier = Modifier.size(17.dp))
+                    }
                 }
             }
-
-            HorizontalDivider(color = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0))
-            Spacer(Modifier.height(12.dp))
 
             // ── Main Post Preview Stage (Dynamic Aspect Ratio Box) ───────────
             Column(
@@ -1868,7 +2383,7 @@ fun Step1PreviewAndToolsStage(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp),
+                        .height(290.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     // Animated Aspect Ratio Box
@@ -1947,7 +2462,8 @@ fun Step1PreviewAndToolsStage(
                             }
 
                             // Bottom-Right Duration Pill
-                            if (videoDurationMs > 0L) {
+                            val effectiveDur = (flashTrimEndMs - flashTrimStartMs).takeIf { it > 0L } ?: videoDurationMs
+                            if (effectiveDur > 0L) {
                                 Surface(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -1962,7 +2478,7 @@ fun Step1PreviewAndToolsStage(
                                     ) {
                                         Icon(Lucide.Video, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
                                         Text(
-                                            text = formatDurationTime(videoDurationMs),
+                                            text = formatDurationTime(effectiveDur),
                                             color = Color.White,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold
@@ -1971,7 +2487,7 @@ fun Step1PreviewAndToolsStage(
                                 }
                             }
 
-                            // Bottom-Left "Trim & Edit" Shortcut
+                            // Bottom-Left "Open Video Editor" Shortcut
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
@@ -1992,7 +2508,7 @@ fun Step1PreviewAndToolsStage(
                                 ) {
                                     Icon(Lucide.Scissors, contentDescription = null, tint = Color(0xFF60A5FA), modifier = Modifier.size(12.dp))
                                     Text(
-                                        text = "Trim & Edit",
+                                        text = "Open Video Editor",
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium
@@ -2001,7 +2517,7 @@ fun Step1PreviewAndToolsStage(
                             }
                         }
 
-                        // Bottom-Left "Edit Photo" Shortcut for Image Slide
+                        // Bottom-Left "Open Photo Editor" Shortcut for Image Slide
                         if (!isVideoSlide && currentSlide?.imageUri != null) {
                             Surface(
                                 modifier = Modifier
@@ -2019,7 +2535,7 @@ fun Step1PreviewAndToolsStage(
                                 ) {
                                     Icon(Lucide.SlidersHorizontal, contentDescription = null, tint = Color(0xFF60A5FA), modifier = Modifier.size(12.dp))
                                     Text(
-                                        text = "Edit Photo",
+                                        text = "Open Photo Editor",
                                         color = Color.White,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium
@@ -2070,74 +2586,106 @@ fun Step1PreviewAndToolsStage(
                     }
                 }
 
-                // Scroll Dots Under Preview
+                // Multi-Slide Thumbnail Strip (Easy slide switching & delete)
                 if (slides.size > 1) {
-                    Row(
+                    LazyRow(
                         modifier = Modifier
-                            .padding(top = 10.dp)
-                            .height(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
                     ) {
-                        slides.forEachIndexed { index, _ ->
+                        items(slides.size) { index ->
+                            val slideItem = slides[index]
                             val isActive = index == currentSlideIndex
                             Box(
                                 modifier = Modifier
-                                    .height(6.dp)
-                                    .width(if (isActive) 18.dp else 6.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (isActive) Color(0xFF2563EB) else (if (colors.isDark) Color.White.copy(alpha = 0.2f) else Color(0xFFCBD5E1)))
-                            )
+                                    .size(54.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(
+                                        width = if (isActive) 2.dp else 1.dp,
+                                        color = if (isActive) Color(0xFF2563EB) else colors.glassBorder,
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { onSlideChange(index) }
+                            ) {
+                                SlidePreviewContent(
+                                    slide = slideItem,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(3.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color.Black.copy(alpha = 0.65f))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = "${index + 1}",
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (slides.size > 1) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(2.dp)
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.7f))
+                                            .clickable { onRemoveSlide(index) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Lucide.X,
+                                            contentDescription = "Remove slide",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(10.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
             HorizontalDivider(color = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0))
-            Spacer(Modifier.height(12.dp))
 
-            // ── Tools To Adjust (Tab Buttons: Ratio vs Thumbnail Preview) ────
+            // ── Tools To Adjust (3 Clean Tabs: Ratio | Quick Adjust | Cover) ──
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Ratio Tab Button
-                Button(
-                    onClick = { onSelectToolTab(0) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (activeToolTab == 0) Color(0xFF2563EB) else (if (colors.isDark) Color(0xFF1F2937) else Color.White),
-                        contentColor = if (activeToolTab == 0) Color.White else colors.textMain
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, if (activeToolTab == 0) Color(0xFF2563EB) else (if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFCBD5E1)))
-                ) {
-                    Icon(Lucide.Proportions, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Ratio (${currentRatio.label})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-
-                // Thumbnail Preview Tab Button
-                Button(
-                    onClick = { onSelectToolTab(1) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (activeToolTab == 1) Color(0xFF2563EB) else (if (colors.isDark) Color(0xFF1F2937) else Color.White),
-                        contentColor = if (activeToolTab == 1) Color.White else colors.textMain
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, if (activeToolTab == 1) Color(0xFF2563EB) else (if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFCBD5E1)))
-                ) {
-                    Icon(Lucide.Scan, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Cover & Profile Grid", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                val toolTabs = listOf(
+                    Triple(0, "Ratio (${currentRatio.label})", Lucide.Proportions),
+                    Triple(1, if (isVideoSlide) "Quick Trim" else "Quick Style", Lucide.Sparkles),
+                    Triple(2, "Cover Grid", Lucide.Scan)
+                )
+                toolTabs.forEach { (tabIdx, tabLabel, tabIcon) ->
+                    val isSel = activeToolTab == tabIdx
+                    Button(
+                        onClick = { onSelectToolTab(tabIdx) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isSel) Color(0xFF2563EB) else (if (colors.isDark) Color(0xFF1F2937) else Color.White),
+                            contentColor = if (isSel) Color.White else colors.textMain
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        border = BorderStroke(1.dp, if (isSel) Color(0xFF2563EB) else (if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFCBD5E1)))
+                    ) {
+                        Icon(tabIcon, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(tabLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
-            // ── PANEL A: 5 Required Aspect Ratio Cards ───────────────────────
+            // ── PANEL 0: 5 Aspect Ratio Cards ────────────────────────────────
             if (activeToolTab == 0) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -2151,7 +2699,6 @@ fun Step1PreviewAndToolsStage(
                         Text(currentRatio.description, color = Color(0xFF2563EB), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
 
-                    // 5 Graphic Ratio Cards (16:9, 9:16, 4:3, 5:4, 1:1)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2169,8 +2716,171 @@ fun Step1PreviewAndToolsStage(
                 }
             }
 
-            // ── PANEL B: Profile Thumbnail Summary Card ──────────────────────
+            // ── PANEL 1: Quick Style & Adjust (Photos) OR Quick Trim (Videos) ─
             if (activeToolTab == 1) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (colors.isDark) Color(0xFF1F2937) else Color.White,
+                    border = BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0))
+                ) {
+                    if (isVideoSlide) {
+                        val totalDur = videoDurationMs.coerceAtLeast(1000L)
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Quick Video Trim", color = colors.textMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "${formatDurationTime(flashTrimStartMs)} - ${formatDurationTime(flashTrimEndMs)}",
+                                    color = Color(0xFF2563EB),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            RangeSlider(
+                                value = flashTrimStartMs.toFloat()..flashTrimEndMs.coerceAtMost(totalDur).toFloat(),
+                                onValueChange = { range ->
+                                    val newStart = range.start.roundToLong().coerceAtLeast(0L)
+                                    val newEnd = range.endInclusive.roundToLong().coerceAtLeast(newStart + 500L)
+                                    onUpdateTrimRange(newStart, newEnd)
+                                },
+                                valueRange = 0f..totalDur.toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color(0xFF2563EB),
+                                    activeTrackColor = Color(0xFF2563EB)
+                                )
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Need multi-clip timeline, speed or filters?", color = colors.textMuted, fontSize = 11.sp)
+                                TextButton(onClick = {
+                                    exoPlayer?.pause()
+                                    isVideoPlaying = false
+                                    onEditVideo()
+                                }) {
+                                    Text("Open Video Editor →", color = Color(0xFF2563EB), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    } else if (currentSlide != null && currentSlide.imageUri != null) {
+                        val filterPresets = listOf("Original", "Enhance", "Vivid", "Warm", "Cool", "Onyx")
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Quick Looks & Rotation", color = colors.textMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onUpdateCurrentSlide(
+                                                currentSlide.copy(rotationDegrees = (currentSlide.rotationDegrees + 90f) % 360f)
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(6.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(28.dp)
+                                    ) {
+                                        Icon(Lucide.RotateCw, contentDescription = "Rotate", modifier = Modifier.size(12.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Rotate 90°", fontSize = 10.5.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            onUpdateCurrentSlide(
+                                                currentSlide.copy(
+                                                    filterName = "Original",
+                                                    rotationDegrees = 0f,
+                                                    brightness = 0f,
+                                                    contrast = 1f,
+                                                    saturation = 1f,
+                                                    warmth = 0f
+                                                )
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(6.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(28.dp)
+                                    ) {
+                                        Text("Reset", fontSize = 10.5.sp)
+                                    }
+                                }
+                            }
+
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(filterPresets) { preset ->
+                                    val isPresetSelected = currentSlide.filterName == preset
+                                    Surface(
+                                        modifier = Modifier.clickable {
+                                            onUpdateCurrentSlide(currentSlide.copy(filterName = preset))
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isPresetSelected) Color(0xFF2563EB) else (if (colors.isDark) Color(0xFF111827) else Color(0xFFF1F5F9)),
+                                        border = BorderStroke(1.dp, if (isPresetSelected) Color(0xFF2563EB) else colors.glassBorder)
+                                    ) {
+                                        Text(
+                                            text = preset,
+                                            color = if (isPresetSelected) Color.White else colors.textMain,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isPresetSelected) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Brightness & Contrast quick sliders
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Brightness", color = colors.textMuted, fontSize = 11.sp, modifier = Modifier.width(64.dp))
+                                Slider(
+                                    value = currentSlide.brightness,
+                                    onValueChange = { onUpdateCurrentSlide(currentSlide.copy(brightness = it)) },
+                                    valueRange = -60f..60f,
+                                    modifier = Modifier.weight(1f).height(24.dp),
+                                    colors = SliderDefaults.colors(thumbColor = Color(0xFF2563EB), activeTrackColor = Color(0xFF2563EB))
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Contrast", color = colors.textMuted, fontSize = 11.sp, modifier = Modifier.width(64.dp))
+                                Slider(
+                                    value = currentSlide.contrast,
+                                    onValueChange = { onUpdateCurrentSlide(currentSlide.copy(contrast = it)) },
+                                    valueRange = 0.6f..1.6f,
+                                    modifier = Modifier.weight(1f).height(24.dp),
+                                    colors = SliderDefaults.colors(thumbColor = Color(0xFF2563EB), activeTrackColor = Color(0xFF2563EB))
+                                )
+                            }
+                        }
+                    } else {
+                        Box(modifier = Modifier.padding(14.dp)) {
+                            Text("Vector work layers are preserved automatically.", color = colors.textMuted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            // ── PANEL 2: Profile Thumbnail Summary Card ──────────────────────
+            if (activeToolTab == 2) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2416,6 +3126,7 @@ fun Step2PostDetailsStage(
     onEditVideo: () -> Unit,
     onEditPhoto: () -> Unit = {},
     coverThumbnail: Bitmap? = null,
+    onStepBarClick: (Int) -> Unit = {},
     onBack: () -> Unit,
     onPost: () -> Unit
 ) {
@@ -2477,7 +3188,7 @@ fun Step2PostDetailsStage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(54.dp)
                 .background(if (colors.isDark) Color(0xFF111827) else Color.White)
                 .border(BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)))
                 .padding(horizontal = 16.dp),
@@ -2496,7 +3207,7 @@ fun Step2PostDetailsStage(
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = "Back",
+                    text = "Edit",
                     color = colors.textMuted,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
@@ -2504,7 +3215,7 @@ fun Step2PostDetailsStage(
             }
 
             Text(
-                text = if (isVideo) "Video Details" else "Post Details",
+                text = if (isVideo) "Add Video Details" else "Add Post Details",
                 color = colors.textMain,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
@@ -2530,10 +3241,15 @@ fun Step2PostDetailsStage(
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                 ) {
-                    Text(if (isVideo) "Publish Video" else "Post", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (isVideo) "Upload Video" else "Upload Post", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
+
+        StudioWorkflowStepperBar(
+            currentStepNumber = 3,
+            onStepClick = onStepBarClick
+        )
 
         // ── Details Form Body ────────────────────────────────────────────────
         Column(
@@ -2665,7 +3381,18 @@ fun Step2PostDetailsStage(
                                 ) {
                                     Icon(Lucide.Scissors, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Edit Video", color = colors.textMain, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    Text("Open Video Editor", color = colors.textMain, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                }
+                            } else if (currentSlide?.imageUri != null) {
+                                OutlinedButton(
+                                    onClick = onEditPhoto,
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.2f) else Color(0xFFCBD5E1)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(Lucide.SlidersHorizontal, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Open Photo Editor", color = colors.textMain, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -3284,183 +4011,324 @@ fun Step3UploadingOverlayStage(
     uploadStageText: String,
     isUploadFinished: Boolean,
     errorMessage: String?,
-    onExitScreen: () -> Unit,
-    onExitApp: () -> Unit,
-    onCreateAnotherPost: () -> Unit
+    onRetryUpload: () -> Unit = {},
+    onBackToDetails: () -> Unit = {},
+    onViewInFeed: () -> Unit = {},
+    onExitScreen: () -> Unit = {},
+    onExitApp: () -> Unit = {},
+    onCreateAnotherPost: () -> Unit = {}
 ) {
+    val colors = LocalOscellionColors.current
     val currentSlide = slides.getOrNull(currentSlideIndex)
+    val animatedProgress by animateFloatAsState(targetValue = uploadProgress, label = "progress")
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.White)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+            .background(colors.bg)
     ) {
-        // Top Tag
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(BorderStroke(0.dp, Color.Transparent))
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.Start
-        ) {
-            Text(
-                text = when (studioMode) {
-                    CreatorStudioMode.POST -> "Uploading Post"
-                    CreatorStudioMode.FLASH -> "Uploading Flash"
-                    CreatorStudioMode.WORK -> "Uploading Work"
-                },
-                color = Color(0xFF2563EB),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        // 5-Step Workflow Header (Highlights Step 4 while uploading, Step 5 when Done)
+        StudioWorkflowStepperBar(
+            currentStepNumber = if (isUploadFinished) 5 else 4,
+            onStepClick = {}
+        )
 
-        // Center Content
         Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxWidth(0.9f)
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Thumbnail with checkmark
-            Box(
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
-                    .background(Color(0xFF0F172A)),
-                contentAlignment = Alignment.Center
+            // Top Status Pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
             ) {
-                if (currentSlide != null) {
-                    SlidePreviewContent(slide = currentSlide, modifier = Modifier.fillMaxSize())
-                }
-
-                if (isUploadFinished) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFF2563EB).copy(alpha = 0.88f)),
-                        contentAlignment = Alignment.Center
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = when {
+                        errorMessage != null -> Color(0xFFDC2626).copy(alpha = 0.14f)
+                        isUploadFinished -> Color(0xFF10B981).copy(alpha = 0.16f)
+                        else -> Color(0xFF2563EB).copy(alpha = 0.14f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            errorMessage != null -> Color(0xFFDC2626).copy(alpha = 0.4f)
+                            isUploadFinished -> Color(0xFF10B981).copy(alpha = 0.4f)
+                            else -> Color(0xFF2563EB).copy(alpha = 0.4f)
+                        }
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Lucide.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
+                        Icon(
+                            imageVector = when {
+                                errorMessage != null -> Lucide.CircleAlert
+                                isUploadFinished -> Lucide.CircleCheck
+                                else -> Lucide.CloudUpload
+                            },
+                            contentDescription = null,
+                            tint = when {
+                                errorMessage != null -> Color(0xFFEF4444)
+                                isUploadFinished -> Color(0xFF10B981)
+                                else -> Color(0xFF3B82F6)
+                            },
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = when {
+                                errorMessage != null -> "Upload Interrupted"
+                                isUploadFinished -> "Step 5 • Published to Community!"
+                                else -> "Step 4 • Uploading ${
+                                    when (studioMode) {
+                                        CreatorStudioMode.POST -> "Post"
+                                        CreatorStudioMode.FLASH -> "Flash Video"
+                                        CreatorStudioMode.WORK -> "Saved Work"
+                                    }
+                                }"
+                            },
+                            color = when {
+                                errorMessage != null -> Color(0xFFEF4444)
+                                isUploadFinished -> Color(0xFF10B981)
+                                else -> Color(0xFF3B82F6)
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (isUploadFinished) "Post Uploaded!" else "Uploading Your Post...",
-                    color = Color(0xFF0F172A),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text("Aspect Ratio: $selectedRatioId", color = Color(0xFF64748B), fontSize = 12.sp)
-            }
-
-            // Progress Bar
+            // Center Content Card
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                val animatedProgress by animateFloatAsState(targetValue = uploadProgress, label = "progress")
+                // Media Preview Card with celebratory Done Badge
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color(0xFFE2E8F0))
+                        .size(124.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(
+                            2.dp,
+                            when {
+                                errorMessage != null -> Color(0xFFEF4444)
+                                isUploadFinished -> Color(0xFF10B981)
+                                else -> Color(0xFF2563EB)
+                            },
+                            RoundedCornerShape(16.dp)
+                        )
+                        .background(Color(0xFF0F172A)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedProgress)
-                            .fillMaxHeight()
-                            .background(Color(0xFF2563EB))
+                    if (currentSlide != null) {
+                        SlidePreviewContent(slide = currentSlide, modifier = Modifier.fillMaxSize())
+                    }
+
+                    if (isUploadFinished) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFF10B981).copy(alpha = 0.85f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Lucide.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(48.dp))
+                        }
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = when {
+                            errorMessage != null -> "Couldn't Finish Upload"
+                            isUploadFinished -> "All Done! Your Post is Live"
+                            else -> "Publishing Your Creation..."
+                        },
+                        color = colors.textMain,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "${slides.size} ${if (slides.size == 1) "item" else "items"} • Ratio $selectedRatioId",
+                        color = colors.textMuted,
+                        fontSize = 12.sp
                     )
                 }
 
-                Row(
+                // Progress Bar & Step-by-Step Checklist
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (colors.isDark) Color(0xFF111827) else Color(0xFFF8FAFC),
+                    border = BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0))
                 ) {
-                    Text(uploadStageText, color = Color(0xFF475569), fontSize = 12.sp)
-                    Text("${(animatedProgress * 100).toInt()}%", color = Color(0xFF2563EB), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Smooth progress bar
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (colors.isDark) Color(0xFF1F2937) else Color(0xFFE2E8F0))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
+                                    .fillMaxHeight()
+                                    .background(
+                                        when {
+                                            errorMessage != null -> Color(0xFFEF4444)
+                                            isUploadFinished -> Color(0xFF10B981)
+                                            else -> Color(0xFF2563EB)
+                                        }
+                                    )
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = uploadStageText,
+                                color = colors.textMain,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "${(animatedProgress * 100).toInt()}%",
+                                color = if (isUploadFinished) Color(0xFF10B981) else Color(0xFF2563EB),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        // Step-by-Step sub-stages
+                        val subSteps = listOf(
+                            "1. Rendering edits & aspect ratio" to (uploadProgress >= 0.25f),
+                            "2. Optimizing high-resolution media" to (uploadProgress >= 0.60f),
+                            "3. Uploading to Oscellion Community" to (uploadProgress >= 0.90f),
+                            "4. Live in Community Feed" to isUploadFinished
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            subSteps.forEach { (label, completed) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (completed) Lucide.CircleCheck else Lucide.CircleDot,
+                                        contentDescription = null,
+                                        tint = if (completed) Color(0xFF10B981) else colors.textMuted.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        color = if (completed) colors.textMain else colors.textMuted,
+                                        fontWeight = if (completed) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (errorMessage != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFFEF2F2),
+                        border = BorderStroke(1.dp, Color(0xFFFECACA))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(errorMessage, color = Color(0xFFDC2626), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onRetryUpload,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                                    shape = RoundedCornerShape(6.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Retry Upload", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = onBackToDetails,
+                                    shape = RoundedCornerShape(6.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Back to Details", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            if (errorMessage != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFFFEF2F2))
-                        .border(1.dp, Color(0xFFFECACA), RoundedCornerShape(6.dp))
-                        .padding(10.dp)
-                ) {
-                    Text(errorMessage, color = Color(0xFFDC2626), fontSize = 12.sp)
-                }
-            }
-
-            // Info Card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFFF8FAFC))
-                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(6.dp))
-                    .padding(12.dp)
-            ) {
-                Text(
-                    text = "Your post is uploading in the background. You can exit this screen or exit the app now.",
-                    color = Color(0xFF475569),
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        // Bottom Exit / Create Another Buttons
-        Column(
-            modifier = Modifier.fillMaxWidth(0.9f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (isUploadFinished) {
-                Button(
-                    onClick = onCreateAnotherPost,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                    shape = RoundedCornerShape(6.dp)
-                ) {
-                    Text("Create Another Post", color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            Row(
+            // Bottom Action Buttons (Done Stage vs Uploading Stage)
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = onExitScreen,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFF1F5F9),
-                        contentColor = Color(0xFF0F172A)
-                    ),
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1))
-                ) {
-                    Text("Exit Screen", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
+                if (isUploadFinished) {
+                    Button(
+                        onClick = onViewInFeed,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Lucide.Sparkles, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("View in Community Feed", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
 
-                Button(
-                    onClick = onExitApp,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                    shape = RoundedCornerShape(6.dp)
-                ) {
-                    Text("Exit App", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    OutlinedButton(
+                        onClick = onCreateAnotherPost,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.2f) else Color(0xFFCBD5E1)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textMain)
+                    ) {
+                        Icon(Lucide.Plus, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Create Another Post", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExitScreen,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.2f) else Color(0xFFCBD5E1)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textMain)
+                        ) {
+                            Text("Continue in Feed", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
@@ -3847,10 +4715,11 @@ fun MentionUserSearchModal(
         }
     }
 
+    val colors = LocalOscellionColors.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(colors.bg)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Top Bar
@@ -3858,19 +4727,19 @@ fun MentionUserSearchModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .background(Color.White)
-                    .border(BorderStroke(1.dp, Color(0xFFE2E8F0)))
+                    .background(if (colors.isDark) Color(0xFF111827) else Color.White)
+                    .border(BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)))
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 IconButton(onClick = onDismiss) {
-                    Icon(Lucide.ArrowLeft, contentDescription = "Back", tint = Color(0xFF475569), modifier = Modifier.size(20.dp))
+                    Icon(Lucide.ArrowLeft, contentDescription = "Back", tint = colors.textMuted, modifier = Modifier.size(20.dp))
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Mention Users", color = Color(0xFF0F172A), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Select up to 5 users", color = Color(0xFF64748B), fontSize = 11.sp)
+                    Text("Mention Users", color = colors.textMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Select up to 5 users", color = colors.textMuted, fontSize = 11.sp)
                 }
 
                 Button(
@@ -3887,8 +4756,8 @@ fun MentionUserSearchModal(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFF8FAFC))
-                    .border(BorderStroke(1.dp, Color(0xFFE2E8F0)))
+                    .background(if (colors.isDark) Color(0xFF1F2937) else Color(0xFFF8FAFC))
+                    .border(BorderStroke(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -3898,21 +4767,21 @@ fun MentionUserSearchModal(
                         .fillMaxWidth()
                         .height(40.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(6.dp))
-                        .background(Color.White)
+                        .border(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color(0xFFCBD5E1), RoundedCornerShape(6.dp))
+                        .background(if (colors.isDark) Color(0xFF111827) else Color.White)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Lucide.Search, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp))
+                    Icon(Lucide.Search, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     BasicTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.weight(1f),
-                        textStyle = TextStyle(color = Color(0xFF0F172A), fontSize = 13.sp),
+                        textStyle = TextStyle(color = colors.textMain, fontSize = 13.sp),
                         decorationBox = { innerTextField ->
                             if (searchQuery.isEmpty()) {
-                                Text("Search users (e.g. @thejoykumbhakar)...", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                Text("Search users (e.g. @thejoykumbhakar)...", color = colors.textMuted, fontSize = 12.sp)
                             }
                             innerTextField()
                         }
@@ -3921,7 +4790,7 @@ fun MentionUserSearchModal(
                         Icon(
                             imageVector = Lucide.X,
                             contentDescription = "Clear",
-                            tint = Color(0xFF94A3B8),
+                            tint = colors.textMuted,
                             modifier = Modifier
                                 .size(16.dp)
                                 .clickable { searchQuery = "" }
@@ -3933,7 +4802,7 @@ fun MentionUserSearchModal(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Selected users:", color = Color(0xFF64748B), fontSize = 12.sp)
+                    Text("Selected users:", color = colors.textMuted, fontSize = 12.sp)
                     Text("${selectedUsers.size} / 5 selected", color = Color(0xFF2563EB), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
 
@@ -4016,10 +4885,10 @@ fun MentionUserSearchModal(
                             )
 
                             Column {
-                                Text(user.displayName.ifBlank { user.username }, color = Color(0xFF0F172A), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text("@${user.username}", color = Color(0xFF64748B), fontSize = 12.sp)
+                                Text(user.displayName.ifBlank { user.username }, color = colors.textMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("@${user.username}", color = colors.textMuted, fontSize = 12.sp)
                                 if (user.bio.isNotBlank()) {
-                                    Text(user.bio, color = Color(0xFF94A3B8), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(user.bio, color = colors.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -4030,7 +4899,7 @@ fun MentionUserSearchModal(
                                 .clip(CircleShape)
                                 .border(
                                     1.5.dp,
-                                    if (isSelected) Color(0xFF2563EB) else Color(0xFFCBD5E1),
+                                    if (isSelected) Color(0xFF2563EB) else colors.glassBorder,
                                     CircleShape
                                 )
                                 .background(if (isSelected) Color(0xFF2563EB) else Color.Transparent),
@@ -4041,7 +4910,7 @@ fun MentionUserSearchModal(
                             }
                         }
                     }
-                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                    HorizontalDivider(color = if (colors.isDark) Color.White.copy(alpha = 0.06f) else Color(0xFFF1F5F9))
                 }
             }
         }

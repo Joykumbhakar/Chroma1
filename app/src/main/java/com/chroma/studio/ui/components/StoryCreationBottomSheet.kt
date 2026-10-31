@@ -46,52 +46,33 @@ fun StoryCreationBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (colors.isDark) Color(0xFF1C1C1E) else Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
         contentColor = colors.textMain,
         scrimColor = Color.Black.copy(alpha = 0.5f),
         tonalElevation = 0.dp,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 8.dp)
-                    .width(36.dp)
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(if (colors.isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.18f))
-            )
-        }
+        dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .padding(bottom = 20.dp)
         ) {
-            // Title Header
-            Text(
-                text = "Create Story",
-                color = colors.textMain,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = "Share photos or express yourself with text",
-                color = colors.textMuted,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Normal
+            AppleSheetGrabberHeader(
+                title = "Create Story",
+                subtitle = "Share photos or express yourself with text",
+                onClose = onDismissRequest
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // iOS Grouped Card Container
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (colors.isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (colors.isDark) Color(0xFF2C2C2E) else Color.White)
             ) {
                 // 1. Choose From Gallery
                 StoryCreationOptionRow(
@@ -99,8 +80,8 @@ fun StoryCreationBottomSheet(
                     iconGradient = Brush.linearGradient(
                         colors = listOf(Color(0xFF007AFF), Color(0xFF00C6FF))
                     ),
-                    title = "Choose From Gallery",
-                    subtitle = "Pick photos or videos from your device",
+                    title = "Oscellion Gallery",
+                    subtitle = "Pick photos or videos from your library",
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         SoundManager.playReaction()
@@ -108,12 +89,8 @@ fun StoryCreationBottomSheet(
                     }
                 )
 
-                // Thin divider
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = if (colors.isDark) Color(0xFF38383A) else Color(0xFFE5E5EA),
-                    modifier = Modifier.padding(start = 70.dp, end = 12.dp)
-                )
+                // Hairline divider
+                AppleSheetHairlineDivider(startIndent = 68.dp)
 
                 // 2. Text Story
                 StoryCreationOptionRow(

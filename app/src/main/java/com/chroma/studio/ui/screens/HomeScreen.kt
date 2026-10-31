@@ -104,7 +104,7 @@ fun DrawerItem(
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         AppleSettingsSquircleVectorIcon(
-            icon = icon,
+            icon = com.chroma.studio.ui.theme.ChromaIcons.toSolidSettingsIcon(icon),
             size = 24.dp,
             iconTint = if (selected) Color(0xFF0A84FF) else colors.textMain.copy(alpha = 0.85f)
         )
@@ -699,7 +699,7 @@ fun HomeScreen(
                                         }
                                     }
                             ) {
-                                CanvasPreview(layers = generateButtonLayers, shape = "full", borderColor = Color.Transparent, modifier = Modifier.fillMaxSize())
+                                CanvasPreview(layers = generateButtonLayers, shape = "full", borderColor = Color.Transparent, isStatic = true, modifier = Modifier.fillMaxSize())
                                 // Glossy highlight overlay
                                 Box(modifier = Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.3f), Color.Transparent))))
                                 
@@ -944,7 +944,7 @@ fun HomeScreen(
                                 )
                             }
                     ) {
-                        items(filteredWorks, key = { it.id }) { work ->
+                        items(filteredWorks, key = { it.id }, contentType = { viewMode.ordinal }) { work ->
                             val isSelected = selectedWorkIds.contains(work.id)
                             WorkCard(
                                 work = work,
@@ -1567,12 +1567,14 @@ fun WorkCard(
                             leadingIcon = { Icon(viewMode.icon, null, tint = colors.textMain, modifier = Modifier.size(15.dp)) },
                             onClick = { showMenu = false; onOpenViewMode() }
                         )
+                        com.chroma.studio.ui.components.AppleSheetHairlineDivider()
                         DropdownMenuItem(
                             text = { Text("Rename / Edit Info", fontSize = 13.sp, color = colors.textMain) },
                             leadingIcon = { Icon(Lucide.Pencil, null, tint = colors.textMain, modifier = Modifier.size(15.dp)) },
                             onClick = { showMenu = false; showRenameDialog = true }
                         )
                         if (work.isHomeBackground) {
+                            com.chroma.studio.ui.components.AppleSheetHairlineDivider()
                             DropdownMenuItem(
                                 text = {
                                     Row(
@@ -1612,26 +1614,31 @@ fun WorkCard(
                                 }
                             )
                         }
+                        com.chroma.studio.ui.components.AppleSheetHairlineDivider()
                         DropdownMenuItem(
                             text = { Text("Duplicate", fontSize = 13.sp, color = colors.textMain) },
                             leadingIcon = { Icon(Lucide.Copy, null, tint = colors.textMain, modifier = Modifier.size(15.dp)) },
                             onClick = { showMenu = false; onDuplicate() }
                         )
+                        com.chroma.studio.ui.components.AppleSheetHairlineDivider()
                         DropdownMenuItem(
                             text = { Text("Export to JSON", fontSize = 13.sp, color = colors.textMain) },
                             leadingIcon = { Icon(Lucide.Download, null, tint = colors.textMain, modifier = Modifier.size(15.dp)) },
                             onClick = { showMenu = false; onExportWork() }
                         )
+                        com.chroma.studio.ui.components.AppleSheetHairlineDivider()
                         DropdownMenuItem(
                             text = { Text("Set as Live Wallpaper", fontSize = 13.sp, color = colors.textMain) },
                             leadingIcon = { Icon(Lucide.Smartphone, null, tint = colors.textMain, modifier = Modifier.size(15.dp)) },
                             onClick = { showMenu = false; onSetAsLiveWallpaper() }
                         )
+                        com.chroma.studio.ui.components.AppleSheetHairlineDivider()
                         DropdownMenuItem(
                             text = { Text("Share to Discover", fontSize = 13.sp, color = colors.textMain) },
                             leadingIcon = { Icon(Lucide.Globe, null, tint = colors.textMain, modifier = Modifier.size(15.dp)) },
                             onClick = { showMenu = false; onShareToDiscover() }
                         )
+                        com.chroma.studio.ui.components.AppleSheetHairlineDivider()
                         DropdownMenuItem(
                             text = { Text("Move to Trash", fontSize = 13.sp, color = Color(0xFFEF4444)) },
                             leadingIcon = { Icon(Lucide.Trash2, null, tint = Color(0xFFEF4444), modifier = Modifier.size(15.dp)) },
@@ -2280,60 +2287,31 @@ fun ViewModeBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (isDark) Color.White.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.2f))
-                )
-            }
-        }
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "View as",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = InterFontFamily,
-                color = if (isDark) Color.White else Color.Black
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Choose how your works and canvases are displayed",
-                fontSize = 13.sp,
-                color = Color(0xFF8E8E93),
-                fontWeight = FontWeight.Normal,
-                fontFamily = InterFontFamily
+            com.chroma.studio.ui.components.AppleSheetGrabberHeader(
+                title = "View as",
+                subtitle = "Choose how your works and canvases are displayed",
+                onClose = onDismiss
             )
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Inset Grouped Container
+            // Inset Grouped Container (Borderless Apple Card)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(if (isDark) Color(0xFF2C2C2E) else Color.White)
-                    .border(
-                        0.5.dp,
-                        if (isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.08f),
-                        RoundedCornerShape(18.dp)
-                    )
             ) {
                 ViewMode.entries.forEachIndexed { index, mode ->
                     val isSelected = mode == currentMode

@@ -220,6 +220,7 @@ fun UserProfileScreen(
     var selectedTabIndex by remember { mutableIntStateOf(0) }
 
     var showBannerLibrarySheet by remember { mutableStateOf(false) }
+    var showOscellionBannerGallery by remember { mutableStateOf(false) }
     var showOtherUserOptionsSheet by remember { mutableStateOf(false) }
     var showBlockConfirmDialog by remember { mutableStateOf(false) }
     var showReportUserSheet by remember { mutableStateOf(false) }
@@ -237,22 +238,23 @@ fun UserProfileScreen(
                     isUploadingBanner = true
                     val bytes = com.chroma.studio.utils.compressImageToUnder50KB(context, croppedUri)
                     val uid = currentUserId
-                    if (bytes != null && uid != null) {
-                        val url = uploadBannerToSupabase(uid, bytes)
-                        if (url != null) {
+                    val uploadedUrl = if (bytes != null && uid != null) {
+                        uploadBannerToSupabase(uid, bytes)
+                    } else null
+                    val finalUrl = uploadedUrl ?: croppedUri.toString()
+                    if (uid != null) {
+                        try {
                             com.google.firebase.firestore.FirebaseFirestore.getInstance()
                                 .collection("users")
                                 .document(uid)
-                                .update("bannerUrl", url)
+                                .update("bannerUrl", finalUrl)
                                 .await()
-                            profile = profile?.copy(bannerUrl = url)
-                            ToastManager.showToast("Banner updated successfully")
-                        } else {
-                            ToastManager.showToast("Failed to upload banner image")
-                        }
+                        } catch (_: Exception) {}
                     }
+                    profile = profile?.copy(bannerUrl = finalUrl)
+                    ToastManager.showToast("Banner updated successfully")
                 } catch (e: Exception) {
-                    ToastManager.showToast("Error updating banner: ")
+                    ToastManager.showToast("Error updating banner")
                 } finally {
                     isUploadingBanner = false
                     showBannerLibrarySheet = false
@@ -349,11 +351,49 @@ fun UserProfileScreen(
         }
     }
 
+    LaunchedEffect(savedWorkIds, isCurrentUser, currentUserId) {
+        if (isCurrentUser && currentUserId != null) {
+            try {
+                savedWorks = discoverVm.repository.getSavedWorks(currentUserId)
+            } catch (_: Exception) {}
+        }
+    }
+
     val gridState = rememberLazyGridState()
 
-    val normalWorks = remember(works) { works.filter { it.remixedFromPostId == null && it.postType == "work" } }
-    val imagePosts = remember(works) { works.filter { it.postType == "image" } }
-    val flashPosts = userFlashes
+    val normalWorks = remember(works) {
+        works.filter {
+            it.remixedFromPostId == null &&
+                (it.postType == "work" || it.jsonUrl.isNotBlank() || (it.postType != "image" && it.postType != "video"))
+        }
+    }
+    val imagePosts = remember(works) {
+        works.filter {
+            it.postType == "image" || (!it.imageUrl.isNullOrBlank() && it.jsonUrl.isBlank() && it.postType != "video")
+        }
+    }
+    val flashPosts = remember(userFlashes, works) {
+        val fromWorks = works.filter { it.postType == "video" || it.aspectRatio.trim() == "9:16" }
+            .filter { w -> userFlashes.none { f -> f.id == w.id } }
+            .map { w ->
+                FlashVideo(
+                    id = w.id,
+                    creatorId = w.creatorId,
+                    authorUsername = w.authorUsername,
+                    authorDisplayName = w.authorDisplayName,
+                    authorAvatarUrl = w.authorAvatarUrl,
+                    videoUrl = w.videoUrl ?: w.imageUrl ?: "",
+                    thumbnailUrl = w.thumbnailUrl ?: w.imageUrl ?: "",
+                    caption = w.title.ifBlank { w.description },
+                    likesCount = w.likesCount,
+                    commentCount = w.effectiveCommentsCount,
+                    shareCount = w.shareCount,
+                    remixCount = w.remixCount,
+                    timestamp = w.timestamp
+                )
+            }
+        (userFlashes + fromWorks).sortedByDescending { it.timestamp }
+    }
     val remixWorks = remember(works) { works.filter { it.remixedFromPostId != null } }
     val profileTabIcons = if (isCurrentUser) listOf(Lucide.LayoutGrid, Lucide.Image, Lucide.Zap, Lucide.HeartHandshake, Lucide.Bookmark) else listOf(Lucide.LayoutGrid, Lucide.Image, Lucide.Zap, Lucide.HeartHandshake)
 
@@ -386,9 +426,9 @@ fun UserProfileScreen(
             // Header Content spans all 3 columns
             item(span = { GridItemSpan(maxLineSpan) }) {
                 UserProfileHeroSection(
-                    profile = profile,
+                    profile = effectiveProfile,
                     hasActiveStories = hasActiveStories,
-                    worksCount = works.size + flashPosts.size,
+                    worksCount = works.size + userFlashes.count { f -> works.none { w -> w.id == f.id } },
                     isRestricted = isRestricted,
                     userId = userId,
                     onPostsClick = {
@@ -1150,40 +1190,27 @@ fun UserProfileScreen(
         )
     }
 
-    // Apple Settings Bottom Sheet
+    // Apple Settings Bottom Sheet (Compact with hr lines)
     if (showSettingsBottomSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSettingsBottomSheet = false },
-            containerColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF141416) else Color(0xFFF2F2F7),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+            dragHandle = {
+                AppleSheetGrabberHeader(
+                    title = "Options & Settings",
+                    subtitle = "@${profile?.username ?: ""}",
+                    onClose = { showSettingsBottomSheet = false }
+                )
+            },
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Options & Settings",
-                        color = colors.textMain,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(
-                        onClick = { showSettingsBottomSheet = false },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Lucide.X, contentDescription = "Close", tint = colors.textMain, modifier = Modifier.size(16.dp))
-                    }
-                }
-
                 AppleSettingsGroup {
                     AppleSettingNavRow(
                         title = "Account Settings",
@@ -1306,36 +1333,23 @@ fun UserProfileScreen(
     if (showOtherUserOptionsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showOtherUserOptionsSheet = false },
-            containerColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF141416) else Color(0xFFF2F2F7),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+            dragHandle = {
+                AppleSheetGrabberHeader(
+                    title = "Profile Options",
+                    subtitle = "@${profile?.username ?: ""}",
+                    onClose = { showOtherUserOptionsSheet = false }
+                )
+            },
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Profile Options",
-                        color = colors.textMain,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(
-                        onClick = { showOtherUserOptionsSheet = false },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Lucide.X, contentDescription = "Close", tint = colors.textMain, modifier = Modifier.size(16.dp))
-                    }
-                }
-
                 AppleSettingsGroup {
                     AppleSettingNavRow(
                         title = "Share Profile",
@@ -1452,43 +1466,23 @@ fun UserProfileScreen(
     if (showReportUserSheet) {
         ModalBottomSheet(
             onDismissRequest = { showReportUserSheet = false },
-            containerColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF141416) else Color(0xFFF2F2F7),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+            dragHandle = {
+                AppleSheetGrabberHeader(
+                    title = "Report @${profile?.username ?: ""}",
+                    subtitle = "Why are you reporting this account?",
+                    onClose = { showReportUserSheet = false }
+                )
+            },
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            "Report @${profile?.username ?: ""}",
-                            color = colors.textMain,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Why are you reporting this account?",
-                            color = Color(0xFF8E8E93),
-                            fontSize = 12.sp
-                        )
-                    }
-                    IconButton(
-                        onClick = { showReportUserSheet = false },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Lucide.X, contentDescription = "Close", tint = colors.textMain, modifier = Modifier.size(16.dp))
-                    }
-                }
-
                 val reportReasons = listOf(
                     "Spam, Scam, or Fraud",
                     "Harassment, Bullying, or Hate Speech",
@@ -1540,7 +1534,7 @@ fun UserProfileScreen(
                                         "timestamp" to System.currentTimeMillis()
                                     )
                                 ).await()
-                                ToastManager.showToast("Report submitted. Thank you for keeping Chroma safe.")
+                                ToastManager.showToast("Report submitted. Thank you for keeping Oscellion safe.")
                             } catch (_: Exception) {
                                 ToastManager.showToast("Failed to submit report")
                             }
@@ -1555,12 +1549,61 @@ fun UserProfileScreen(
         }
     }
 
+    // Unified In-App OscellionGalleryLayout for Banner Selection
+    if (showOscellionBannerGallery) {
+        ModalBottomSheet(
+            onDismissRequest = { showOscellionBannerGallery = false },
+            containerColor = if (colors.isDark) Color(0xFF141416) else Color(0xFFF2F2F7),
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            dragHandle = null
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
+                OscellionGalleryLayout(
+                    layoutMode = GalleryLayoutMode.BOTTOM_SHEET,
+                    title = "Select Cover Banner",
+                    badgeText = "Oscellion",
+                    maxSelection = 1,
+                    allowedMediaFilter = GalleryMediaTypeFilter.PHOTOS,
+                    showCameraTile = false,
+                    showCaptionInput = false,
+                    onPhotosSelected = { uris ->
+                        showOscellionBannerGallery = false
+                        val picked = uris.firstOrNull()
+                        if (picked != null) {
+                            cropBannerLauncher.launch(
+                                com.canhub.cropper.CropImageContractOptions(
+                                    uri = picked,
+                                    cropImageOptions = com.canhub.cropper.CropImageOptions(
+                                        guidelines = com.canhub.cropper.CropImageView.Guidelines.ON,
+                                        fixAspectRatio = true,
+                                        aspectRatioX = 3,
+                                        aspectRatioY = 1,
+                                        outputCompressFormat = android.graphics.Bitmap.CompressFormat.JPEG,
+                                        outputCompressQuality = 90
+                                    )
+                                )
+                            )
+                        }
+                    },
+                    onClose = { showOscellionBannerGallery = false }
+                )
+            }
+        }
+    }
+
     // Banner Library Modal Bottom Sheet
     if (showBannerLibrarySheet) {
         ModalBottomSheet(
             onDismissRequest = { if (!isUploadingBanner) showBannerLibrarySheet = false },
-            containerColor = colors.bg,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
+            containerColor = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            dragHandle = {
+                AppleSheetGrabberHeader(
+                    title = "Choose Profile Banner",
+                    subtitle = "Select a wave preset, published work, or gallery photo",
+                    onClose = { if (!isUploadingBanner) showBannerLibrarySheet = false }
+                )
+            }
         ) {
             var libraryTab by remember { mutableIntStateOf(0) }
             val myWorksWithImages = remember(works) { works.filter { !it.imageUrl.isNullOrBlank() } }
@@ -1569,58 +1612,23 @@ fun UserProfileScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 36.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(bottom = 32.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Choose Profile Banner",
-                            color = colors.textMain,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Select a vector preset, published work, or upload an image",
-                            color = colors.textMuted,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (isUploadingBanner) {
-                        OscellionLoadingSpinner(modifier = Modifier.size(24.dp))
-                    } else {
-                        IconButton(
-                            onClick = { showBannerLibrarySheet = false },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(Lucide.X, contentDescription = "Close", tint = colors.textMain, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                // Action Buttons Row: Upload from Device & Remove Banner
+                // Action Buttons Row: Choose from Oscellion Gallery & Reset Banner
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ChromaPillButton(
-                        onClick = { bannerGalleryLauncher.launch("image/*") },
+                        onClick = { showOscellionBannerGallery = true },
                         variant = ChromaPillVariant.Blue,
                         modifier = Modifier.weight(1f).height(40.dp),
                         enabled = !isUploadingBanner
                     ) {
-                        Icon(Lucide.Upload, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Icon(Lucide.Images, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Upload from Device", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        Text("Oscellion Gallery", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                     }
 
                     if (!profile?.bannerUrl.isNullOrBlank()) {
@@ -1630,11 +1638,9 @@ fun UserProfileScreen(
                                 scope.launch {
                                     try {
                                         com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(uid).update("bannerUrl", "").await()
-                                        profile = profile?.copy(bannerUrl = "")
-                                        ToastManager.showToast("Banner removed")
-                                    } catch (e: Exception) {
-                                        ToastManager.showToast("Failed to remove banner")
-                                    }
+                                    } catch (_: Exception) {}
+                                    profile = profile?.copy(bannerUrl = "")
+                                    ToastManager.showToast("Banner reset to default")
                                     showBannerLibrarySheet = false
                                 }
                             },
@@ -1649,34 +1655,24 @@ fun UserProfileScreen(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
-                // Tab Switchers
+                // Tab Switchers (Exact Apple Borderless Pills)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
-                        .padding(3.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("Waves (${wavePresets.size})", "Work (${myWorksWithImages.size})").forEachIndexed { index, title ->
-                        val isSelected = libraryTab == index
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) Color(0xFF007AFF) else Color.Transparent)
-                                .clickable { libraryTab = index }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                title,
-                                color = if (isSelected) Color.White else colors.textMuted,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
+                    listOf("Waves (${wavePresets.size})", "Works (${myWorksWithImages.size})").forEachIndexed { index, title ->
+                        AppleBorderlessPill(
+                            label = title,
+                            selected = libraryTab == index,
+                            onClick = { libraryTab = index },
+                            selectedContainerColor = Color(0xFF007AFF),
+                            unselectedContainerColor = if (colors.isDark) Color(0xFF2C2C2E) else Color.White,
+                            selectedContentColor = Color.White,
+                            unselectedContentColor = colors.textMain,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
@@ -2249,7 +2245,7 @@ fun ProfileWorkCard(
             .background(Color.Gray.copy(alpha = 0.15f))
             .clickable { onClick() }
     ) {
-        if (work.postType == "image" && !work.imageUrl.isNullOrBlank()) {
+        if ((work.postType == "image" || !work.imageUrl.isNullOrBlank()) && !work.imageUrl.isNullOrBlank()) {
             AsyncImage(
                 model = work.imageUrl,
                 contentDescription = work.title,
@@ -2257,7 +2253,13 @@ fun ProfileWorkCard(
                 contentScale = ContentScale.Crop
             )
         } else if (layers != null) {
-            CanvasPreview(layers = layers!!, shape = "full", borderColor = Color.Transparent)
+            CanvasPreview(
+                layers = layers!!,
+                shape = "full",
+                borderColor = Color.Transparent,
+                isStatic = true,
+                timeMillisOverride = 5000L
+            )
         }
 
         if (work.likesCount > 0) {

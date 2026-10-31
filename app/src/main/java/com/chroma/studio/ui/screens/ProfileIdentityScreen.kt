@@ -58,6 +58,7 @@ import com.chroma.studio.data.SupabaseClient
 import com.chroma.studio.model.DiscoverPost
 import com.chroma.studio.model.UserProfile
 import com.chroma.studio.ui.components.*
+import com.chroma.studio.ui.theme.ChromaIcons
 import com.chroma.studio.ui.theme.LocalOscellionColors
 import com.composables.icons.lucide.*
 import io.github.jan.supabase.storage.storage
@@ -119,6 +120,8 @@ fun ProfileIdentityScreen(
     var selectedAvatarUri by remember { mutableStateOf<Uri?>(null) }
     var isUploadingAvatar by remember { mutableStateOf(false) }
     var showAvatarDialog by remember { mutableStateOf(false) }
+    var showOscellionAvatarGallery by remember { mutableStateOf(false) }
+    var showOscellionBannerGallery by remember { mutableStateOf(false) }
     var cameraImageUri by remember { mutableStateOf<Uri?>(null) }
 
 
@@ -223,63 +226,54 @@ fun ProfileIdentityScreen(
     }
 
 
+    fun processSelectedBannerUri(uri: Uri) {
+        selectedBannerUri = uri
+        bannerUrl = uri.toString()
+        coroutineScope.launch {
+            isUploadingBanner = true
+            val bytes = com.chroma.studio.utils.ImageUtils.compressBannerForSupabase(context, uri)
+            val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+            if (bytes != null && uid != null) {
+                val url = uploadBannerToSupabase(uid, bytes)
+                if (!url.isNullOrBlank()) {
+                    bannerUrl = url
+                }
+            }
+            isUploadingBanner = false
+            Toast.makeText(context, "Cover banner updated", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun processSelectedAvatarUri(uri: Uri) {
+        selectedAvatarUri = uri
+        avatarUrl = uri.toString()
+        coroutineScope.launch {
+            isUploadingAvatar = true
+            val bytes = com.chroma.studio.utils.compressImageToUnder50KB(context, uri)
+            val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+            if (bytes != null && uid != null) {
+                val url = uploadAvatarToSupabase(uid, bytes)
+                if (!url.isNullOrBlank()) {
+                    avatarUrl = url
+                }
+            }
+            isUploadingAvatar = false
+            Toast.makeText(context, "Avatar updated", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // Banner and Avatar Upload Launchers
     val bannerGalleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            selectedBannerUri = uri
-            coroutineScope.launch {
-                isUploadingBanner = true
-                val bytes = com.chroma.studio.utils.ImageUtils.compressBannerForSupabase(context, uri)
-                val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
-                if (bytes != null && uid != null) {
-                    val url = uploadBannerToSupabase(uid, bytes)
-                    if (url != null) {
-                        bannerUrl = url
-                        Toast.makeText(context, "Banner uploaded", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                isUploadingBanner = false
-            }
-        }
+        if (uri != null) processSelectedBannerUri(uri)
     }
-
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            selectedAvatarUri = uri
-            coroutineScope.launch {
-                isUploadingAvatar = true
-                val bytes = com.chroma.studio.utils.compressImageToUnder50KB(context, uri)
-                val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
-                if (bytes != null && uid != null) {
-                    val url = uploadAvatarToSupabase(uid, bytes)
-                    if (url != null) {
-                        avatarUrl = url
-                        Toast.makeText(context, "Avatar uploaded", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                isUploadingAvatar = false
-            }
-        }
+        if (uri != null) processSelectedAvatarUri(uri)
     }
-
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         if (success && cameraImageUri != null) {
-            selectedAvatarUri = cameraImageUri
-            coroutineScope.launch {
-                isUploadingAvatar = true
-                val bytes = com.chroma.studio.utils.compressImageToUnder50KB(context, cameraImageUri!!)
-                val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
-                if (bytes != null && uid != null) {
-                    val url = uploadAvatarToSupabase(uid, bytes)
-                    if (url != null) {
-                        avatarUrl = url
-                        Toast.makeText(context, "Avatar captured and saved", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                isUploadingAvatar = false
-            }
+            processSelectedAvatarUri(cameraImageUri!!)
         }
     }
 
@@ -1074,7 +1068,7 @@ fun ProfileIdentityScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 ChromaPillButton(
-                                    onClick = { bannerGalleryLauncher.launch("image/*") },
+                                    onClick = { showOscellionBannerGallery = true },
                                     variant = ChromaPillVariant.Blue,
                                     height = 38.dp,
                                     modifier = Modifier.weight(1f)
@@ -1171,7 +1165,7 @@ fun ProfileIdentityScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 ChromaPillButton(
-                                    onClick = { galleryLauncher.launch("image/*") },
+                                    onClick = { showOscellionAvatarGallery = true },
                                     variant = ChromaPillVariant.Blue,
                                     height = 38.dp,
                                     modifier = Modifier.weight(1f)
@@ -1270,46 +1264,19 @@ fun ProfileIdentityScreen(
                             ) {
                                 availableCategories.forEach { tag ->
                                     val isSelected = contentTags.contains(tag)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isSelected) Color(0xFF007AFF)
-                                                else if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
-                                            )
-                                            .border(
-                                                width = 0.5.dp,
-                                                color = if (isSelected) Color(0xFF007AFF) else if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
-                                                shape = CircleShape
-                                            )
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                contentTags = if (isSelected) {
-                                                    contentTags - tag
-                                                } else {
-                                                    contentTags + tag
-                                                }
+                                    AppleBorderlessPill(
+                                        label = tag,
+                                        selected = isSelected,
+                                        leadingIcon = if (isSelected) Lucide.Check else Lucide.Plus,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            contentTags = if (isSelected) {
+                                                contentTags - tag
+                                            } else {
+                                                contentTags + tag
                                             }
-                                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isSelected) Lucide.Check else Lucide.Plus,
-                                                contentDescription = null,
-                                                tint = if (isSelected) Color.White else Color(0xFF8E8E93),
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                            Text(
-                                                text = tag,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) Color.White else colors.textMain
-                                            )
                                         }
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -1377,64 +1344,68 @@ fun ProfileIdentityScreen(
     }
 
 
-    // ── MODAL PICKER SHEET ───────────────────────────────────────────────────
+    // ── MODAL PICKER SHEET (Apple Style with Hairline Dividers) ──────────────
     if (activePickerSheet != null) {
         val sheetConfig = activePickerSheet!!
         ModalBottomSheet(
             onDismissRequest = { activePickerSheet = null },
-            containerColor = if (isDark) Color(0xFF1C1C1E) else Color.White,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
+            containerColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+            dragHandle = null
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(bottom = 32.dp)
             ) {
-                Text(
-                    text = sheetConfig.title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textMain
+                AppleSheetGrabberHeader(
+                    title = sheetConfig.title,
+                    onClose = { activePickerSheet = null }
                 )
 
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isDark) Color(0xFF2C2C2E) else Color.White)
                 ) {
-                    items(sheetConfig.options) { option ->
-                        val isSelected = sheetConfig.selected.equals(option, ignoreCase = true)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    sheetConfig.onSelect(option)
-                                    activePickerSheet = null
-                                }
-                                .padding(vertical = 13.dp, horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = option,
-                                fontSize = 15.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color(0xFF007AFF) else colors.textMain
-                            )
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Lucide.Check,
-                                    contentDescription = null,
-                                    tint = Color(0xFF007AFF),
-                                    modifier = Modifier.size(18.dp)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)
+                    ) {
+                        items(sheetConfig.options.size) { index ->
+                            val option = sheetConfig.options[index]
+                            val isSelected = sheetConfig.selected.equals(option, ignoreCase = true)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        sheetConfig.onSelect(option)
+                                        activePickerSheet = null
+                                    }
+                                    .padding(vertical = 13.dp, horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = option,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) Color(0xFF007AFF) else colors.textMain
                                 )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Lucide.Check,
+                                        contentDescription = null,
+                                        tint = Color(0xFF007AFF),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (index < sheetConfig.options.lastIndex) {
+                                AppleSheetHairlineDivider(startIndent = 16.dp)
                             }
                         }
-                        HorizontalDivider(color = colors.glassBorder, thickness = 0.5.dp)
                     }
                 }
             }
@@ -1442,37 +1413,33 @@ fun ProfileIdentityScreen(
     }
 
 
-    // ── AVATAR PICKER SHEET ──────────────────────────────────────────────────
+    // ── AVATAR PICKER SHEET (Apple Style with Hairline Dividers) ─────────────
     if (showAvatarDialog) {
         ModalBottomSheet(
             onDismissRequest = { showAvatarDialog = false },
-            containerColor = if (isDark) Color(0xFF1C1C1E) else Color.White,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
+            containerColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
+            dragHandle = null
         ) {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .fillMaxWidth()
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Profile Avatar",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textMain
-                )
-                Text(
-                    text = "Take a new photo or select from 3D vector characters",
-                    fontSize = 12.5.sp,
-                    color = Color(0xFF8E8E93)
+                AppleSheetGrabberHeader(
+                    title = "Profile Avatar",
+                    subtitle = "Choose from Oscellion Gallery, camera, or 3D presets",
+                    onClose = { showAvatarDialog = false }
                 )
 
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     ChromaPillButton(
                         onClick = {
-                            galleryLauncher.launch("image/*")
                             showAvatarDialog = false
+                            showOscellionAvatarGallery = true
                         },
                         variant = ChromaPillVariant.Blue,
                         height = 42.dp,
@@ -1480,9 +1447,8 @@ fun ProfileIdentityScreen(
                     ) {
                         Icon(Lucide.Image, null, tint = Color.White, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Gallery", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Oscellion Gallery", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
-
 
                     ChromaPillButton(
                         onClick = {
@@ -1500,23 +1466,27 @@ fun ProfileIdentityScreen(
                         height = 42.dp,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Lucide.Camera, null, tint = colors.textMain, modifier = Modifier.size(15.dp))
+                        Icon(ChromaIcons.CameraFilled, null, tint = colors.textMain, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Camera", color = colors.textMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
+                AppleSheetHairlineDivider()
 
                 Text(
                     text = "VECTOR CHARACTER PRESETS",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF8E8E93),
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     items(AllAvatarPresets) { preset ->
                         val isSelected = avatarUrl == preset.id
                         Box(
@@ -1524,8 +1494,8 @@ fun ProfileIdentityScreen(
                                 .size(66.dp)
                                 .clip(CircleShape)
                                 .border(
-                                    width = if (isSelected) 2.5.dp else 0.5.dp,
-                                    color = if (isSelected) Color(0xFF007AFF) else if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                                    width = if (isSelected) 2.5.dp else 0.dp,
+                                    color = if (isSelected) Color(0xFF007AFF) else Color.Transparent,
                                     shape = CircleShape
                                 )
                                 .clickable {
@@ -1543,6 +1513,70 @@ fun ProfileIdentityScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // ── UNIFIED OSCELLION GALLERY FOR AVATAR & BANNER ────────────────────────
+    if (showOscellionAvatarGallery) {
+        ModalBottomSheet(
+            onDismissRequest = { showOscellionAvatarGallery = false },
+            containerColor = if (isDark) Color(0xFF0B0F17) else Color(0xFFF8FAFC),
+            dragHandle = null,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
+                OscellionGalleryLayout(
+                    title = "Select Avatar Photo",
+                    badgeText = "Oscellion Gallery",
+                    maxSelection = 1,
+                    allowedMediaFilter = GalleryMediaTypeFilter.PHOTOS,
+                    showCameraTile = true,
+                    showCaptionInput = false,
+                    layoutMode = GalleryLayoutMode.BOTTOM_SHEET,
+                    onLaunchCamera = {
+                        showOscellionAvatarGallery = false
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            val tmpFile = File(context.cacheDir, "avatar_profile_tmp.jpg")
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", tmpFile)
+                            cameraImageUri = uri
+                            cameraLauncher.launch(uri)
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    onClose = { showOscellionAvatarGallery = false },
+                    onPhotosSelected = { uris ->
+                        showOscellionAvatarGallery = false
+                        uris.firstOrNull()?.let { processSelectedAvatarUri(it) }
+                    }
+                )
+            }
+        }
+    }
+
+    if (showOscellionBannerGallery) {
+        ModalBottomSheet(
+            onDismissRequest = { showOscellionBannerGallery = false },
+            containerColor = if (isDark) Color(0xFF0B0F17) else Color(0xFFF8FAFC),
+            dragHandle = null,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
+                OscellionGalleryLayout(
+                    title = "Select Cover Banner",
+                    badgeText = "Oscellion Gallery",
+                    maxSelection = 1,
+                    allowedMediaFilter = GalleryMediaTypeFilter.PHOTOS,
+                    showCameraTile = false,
+                    showCaptionInput = false,
+                    layoutMode = GalleryLayoutMode.BOTTOM_SHEET,
+                    onClose = { showOscellionBannerGallery = false },
+                    onPhotosSelected = { uris ->
+                        showOscellionBannerGallery = false
+                        uris.firstOrNull()?.let { processSelectedBannerUri(it) }
+                    }
+                )
             }
         }
     }
@@ -1595,12 +1629,7 @@ fun AppleSettingsTextFieldRow(
                     modifier = Modifier.padding(top = if (singleLine) 0.dp else 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = Color(0xFF007AFF),
-                        modifier = Modifier.size(19.dp)
-                    )
+                    AppleIconBadge(icon = icon)
                 }
             }
 

@@ -278,26 +278,42 @@ fun FlashFeedScreen(
                     .clickable { onNavigateToOldHome() }
             )
 
-            // Center: Tabs (Reels / Friends)
+            // Center: Tabs (Reels / Friends) — Compact Apple Borderless Pills
             Row(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.36f))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Reels",
-                    color = if (selectedTab == "Reels") Color.White else Color.White.copy(alpha = 0.6f),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { selectedTab = "Reels" }
-                )
-                Text(
-                    text = "Friends",
-                    color = if (selectedTab == "Friends") Color.White else Color.White.copy(alpha = 0.6f),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { selectedTab = "Friends" }
-                )
+                listOf("Reels", "Friends").forEach { tab ->
+                    val isSelected = selectedTab == tab
+                    val pillBg by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (isSelected) Color.White.copy(alpha = 0.22f) else Color.Transparent,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "flashTabPillBg"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(pillBg)
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null
+                            ) { selectedTab = tab }
+                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tab,
+                            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.65f),
+                            fontSize = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                        )
+                    }
+                }
             }
 
             // Right: Camera / Create / Drafts button
@@ -349,28 +365,44 @@ fun FlashFeedScreen(
         }
     }
 
-    // Drafts bottom sheet (Plain pure white)
+    // Drafts bottom sheet (Compact Apple Sheet with hr lines)
     if (showDraftSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDraftSheet = false },
-            containerColor = Color.White,
-            dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFD1D5DB)) }
-        ) {
-            Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
-                Text(
-                    "Drafts",
-                    color = Color(0xFF1C1C1E),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 16.dp)
+            containerColor = Color(0xFFF2F2F7),
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            dragHandle = {
+                com.chroma.studio.ui.components.AppleSheetGrabberHeader(
+                    title = "Saved Drafts",
+                    subtitle = "${drafts.size} ${if (drafts.size == 1) "draft" else "drafts"} ready to resume",
+                    onClose = { showDraftSheet = false }
                 )
-                drafts.forEach { draft ->
-                    DraftItem(
-                        draft = draft,
-                        onResume = { showDraftSheet = false; onNavigateToFlashPicker() },
-                        onDelete = { draftToDelete = draft }
-                    )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                ) {
+                    drafts.forEachIndexed { idx, draft ->
+                        DraftItem(
+                            draft = draft,
+                            onResume = { showDraftSheet = false; onNavigateToFlashPicker() },
+                            onDelete = { draftToDelete = draft }
+                        )
+                        if (idx < drafts.lastIndex) {
+                            com.chroma.studio.ui.components.AppleSheetHairlineDivider(startIndent = 76.dp)
+                        }
+                    }
                 }
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -651,23 +683,23 @@ private fun FlashVideoItem(
             )
         }
 
-        // Center Play / Pause Animated Indicator
+        // Center Play / Pause Animated Indicator (Solid Fill Icon)
         if (showPlayPauseOverlay) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(68.dp)
+                    .size(72.dp)
                     .scale(playPauseScale)
                     .graphicsLayer { alpha = playPauseAlpha }
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f)),
+                    .background(Color.Black.copy(alpha = 0.58f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isPlaying) Lucide.Play else Lucide.Pause,
-                    contentDescription = null,
+                    imageVector = if (isPlaying) ChromaIcons.PlayFilled else ChromaIcons.PauseFilled,
+                    contentDescription = if (isPlaying) "Play" else "Pause",
                     tint = Color.White,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(34.dp)
                 )
             }
         }
@@ -744,9 +776,9 @@ private fun FlashVideoItem(
                 onClick = onShare
             )
 
-            // Bookmark / Save
+            // Bookmark / Save (Solid Fill when Saved)
             ReelsActionButton(
-                icon = Lucide.Bookmark,
+                icon = if (isSaved) ChromaIcons.BookmarkFilled else Lucide.Bookmark,
                 tint = if (isSaved) Color(0xFFFFCC00) else Color.White,
                 label = formatCount(video.saveCount),
                 onClick = { flashVm.toggleSave(video.id) }
@@ -1110,189 +1142,206 @@ private fun FlashMoreOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
+        containerColor = Color(0xFFF2F2F7),
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = Color(0xFFD1D5DB))
+            com.chroma.studio.ui.components.AppleSheetGrabberHeader(
+                title = "Flash Options",
+                subtitle = "@${video.authorUsername}",
+                onClose = onDismiss
+            )
         },
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Flash Options",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF111827),
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White)
+            ) {
+                // Share option
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onShareClick() }
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Lucide.Share2,
+                        contentDescription = "Share",
+                        tint = Color(0xFF007AFF),
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "Share Video",
+                        color = Color(0xFF1C1C1E),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(Lucide.ChevronRight, null, tint = Color(0xFFC7C7CC), modifier = Modifier.size(16.dp))
+                }
+
+                com.chroma.studio.ui.components.AppleSheetHairlineDivider(startIndent = 49.dp)
+
+                // Copy Link
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clip = android.content.ClipData.newPlainText("Flash Video", video.videoUrl)
+                            clipboard.setPrimaryClip(clip)
+                            ToastManager.showToast("Link copied to clipboard")
+                            onDismiss()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Lucide.Link,
+                        contentDescription = "Copy Link",
+                        tint = Color(0xFF5856D6),
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "Copy Link",
+                        color = Color(0xFF1C1C1E),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(Lucide.ChevronRight, null, tint = Color(0xFFC7C7CC), modifier = Modifier.size(16.dp))
+                }
+
+                com.chroma.studio.ui.components.AppleSheetHairlineDivider(startIndent = 49.dp)
+
+                // Download
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onDownloadClick() }
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Lucide.Download,
+                        contentDescription = "Save Video",
+                        tint = Color(0xFF34C759),
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "Save to Device",
+                        color = Color(0xFF1C1C1E),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(Lucide.ChevronRight, null, tint = Color(0xFFC7C7CC), modifier = Modifier.size(16.dp))
+                }
+            }
 
             if (isOwner) {
-                // Destructive Delete option
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFFFEF2F2))
-                        .clickable { onDeleteClick() }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(Color.White)
                 ) {
-                    Icon(
-                        imageVector = Lucide.Trash2,
-                        contentDescription = "Delete Video",
-                        tint = Color(0xFFFF3B30),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        text = "Delete Flash Video",
-                        color = Color(0xFFFF3B30),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp
-                    )
-                }
-            }
-
-            // Share option
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onShareClick() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Lucide.Share2,
-                    contentDescription = "Share",
-                    tint = Color(0xFF111827),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = "Share Video",
-                    color = Color(0xFF111827),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp
-                )
-            }
-
-            // Copy Link
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Flash Video", video.videoUrl)
-                        clipboard.setPrimaryClip(clip)
-                        ToastManager.showToast("Link copied to clipboard")
-                        onDismiss()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onDeleteClick() }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Lucide.Trash2,
+                            contentDescription = "Delete Video",
+                            tint = Color(0xFFFF3B30),
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Delete Flash Video",
+                            color = Color(0xFFFF3B30),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
                     }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Lucide.Link,
-                    contentDescription = "Copy Link",
-                    tint = Color(0xFF111827),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = "Copy Link",
-                    color = Color(0xFF111827),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp
-                )
-            }
-
-            // Download
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onDownloadClick() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Lucide.Download,
-                    contentDescription = "Save Video",
-                    tint = Color(0xFF111827),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = "Save to Device",
-                    color = Color(0xFF111827),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp
-                )
-            }
-
-            if (!isOwner) {
-                // Report option
-                Row(
+                }
+            } else {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            ToastManager.showToast("Report submitted. Thank you.")
-                            onDismiss()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(Color.White)
                 ) {
-                    Icon(
-                        imageVector = Lucide.Flag,
-                        contentDescription = "Report",
-                        tint = Color(0xFFFF3B30),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        text = "Report Video",
-                        color = Color(0xFFFF3B30),
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp
-                    )
-                }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                ToastManager.showToast("We'll tune your feed recommendations.")
+                                onDismiss()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Lucide.EyeOff,
+                            contentDescription = "Not Interested",
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Not Interested",
+                            color = Color(0xFF1C1C1E),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp
+                        )
+                    }
 
-                // Not Interested
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            ToastManager.showToast("We'll tune your feed recommendations.")
-                            onDismiss()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Lucide.EyeOff,
-                        contentDescription = "Not Interested",
-                        tint = Color(0xFF6B7280),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        text = "Not Interested",
-                        color = Color(0xFF6B7280),
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp
-                    )
+                    com.chroma.studio.ui.components.AppleSheetHairlineDivider(startIndent = 49.dp)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                ToastManager.showToast("Report submitted. Thank you.")
+                                onDismiss()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Lucide.Flag,
+                            contentDescription = "Report",
+                            tint = Color(0xFFFF3B30),
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Report Video",
+                            color = Color(0xFFFF3B30),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

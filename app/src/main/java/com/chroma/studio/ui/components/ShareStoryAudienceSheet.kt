@@ -47,50 +47,33 @@ fun ShareStoryAudienceSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (colors.isDark) Color(0xFF1C1C1E) else Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7),
         contentColor = colors.textMain,
         scrimColor = Color.Black.copy(alpha = 0.5f),
         tonalElevation = 0.dp,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 8.dp)
-                    .width(36.dp)
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(if (colors.isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.18f))
-            )
-        }
+        dragHandle = null
     ) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 24.dp)
         ) {
-            Text(
-                text = "Share Story",
-                color = colors.textMain,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = "Choose who can view this story for the next 24 hours",
-                color = colors.textMuted,
-                fontSize = 13.sp
+            AppleSheetGrabberHeader(
+                title = "Share Story",
+                subtitle = "Choose who can view this story for the next 24 hours",
+                onClose = onDismissRequest
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Container Group
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (colors.isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (colors.isDark) Color(0xFF2C2C2E) else Color.White)
             ) {
                 // 1. Your Story (Public)
                 Row(
@@ -143,7 +126,7 @@ fun ShareStoryAudienceSheet(
                                 color = colors.textMain
                             )
                             Text(
-                                text = "Anyone on Chroma can see your story",
+                                text = "Anyone on Oscellion can see your story",
                                 fontSize = 12.sp,
                                 color = colors.textMuted
                             )
@@ -165,11 +148,7 @@ fun ShareStoryAudienceSheet(
                     }
                 }
 
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = if (colors.isDark) Color(0xFF38383A) else Color(0xFFE5E5EA),
-                    modifier = Modifier.padding(start = 72.dp, end = 16.dp)
-                )
+                AppleSheetHairlineDivider(startIndent = 72.dp)
 
                 // 2. Only Friend (Emerald Neon)
                 Row(

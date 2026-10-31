@@ -1060,14 +1060,13 @@ private fun GalleryMainBody(
 }
 
 /**
- * Modern 1-Tap Quick Category Filter Chips Bar
+ * Modern 1-Tap Quick Category Filter Chips Bar using Exact Apple Borderless Pills
  */
 @Composable
 private fun GalleryQuickCategoryChips(
     selectedCategory: String,
     onCategorySelected: (String) -> Unit
 ) {
-    val colors = LocalOscellionColors.current
     val categories = remember {
         listOf(
             "All" to Lucide.Layers,
@@ -1082,56 +1081,22 @@ private fun GalleryQuickCategoryChips(
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        items(categories) { (name, icon) ->
-            val isSelected = selectedCategory == name
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            val scale by animateFloatAsState(
-                targetValue = if (isPressed) 0.92f else 1.0f,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "chipScale"
+        items(categories, key = { it.first }) { (name, icon) ->
+            AppleBorderlessPill(
+                text = name,
+                isSelected = selectedCategory == name,
+                leadingIcon = icon,
+                onClick = { onCategorySelected(name) }
             )
-
-            Row(
-                modifier = Modifier
-                    .scale(scale)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (isSelected) Color(0xFF007AFF)
-                        else if (colors.isDark) Color(0x1FFFFFFF)
-                        else Color(0x0C000000)
-                    )
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null
-                    ) { onCategorySelected(name) }
-                    .padding(horizontal = 9.dp, vertical = 4.5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (isSelected) Color.White else colors.textMain,
-                    modifier = Modifier.size(11.dp)
-                )
-                Text(
-                    text = name,
-                    fontSize = 11.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) Color.White else colors.textMain
-                )
-            }
         }
     }
 }
 
 /**
- * Clean Oscellion Dropdown Controls Toolbar.
- * Replaces all horizontal scrolled rows with modern dropdown menus & icon action buttons.
+ * Clean Apple-Style Compact Controls Toolbar with Borderless Pills & Hairline Dividers in Dropdowns.
  */
 @Composable
 private fun GalleryControlsBar(
@@ -1153,58 +1118,42 @@ private fun GalleryControlsBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left side: Albums & Media Type Dropdowns
+        // Left side: Borderless Apple Pills for Album & Media Type
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // 1. Album Dropdown Menu
+            // 1. Album Borderless Pill + Apple Menu
             Box {
-                Row(
-                    modifier = Modifier
-                        .clickable { albumMenuExpanded = true }
-                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        Lucide.Folder,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = selectedAlbum.take(12),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textMain,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(
-                        Lucide.ChevronDown,
-                        contentDescription = null,
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(12.dp)
-                    )
+                val activeAlbumCount = remember(selectedAlbum, albumsWithCounts) {
+                    albumsWithCounts.firstOrNull { it.first == selectedAlbum }?.second
                 }
+                AppleBorderlessPill(
+                    text = selectedAlbum.take(12),
+                    isSelected = selectedAlbum != "All",
+                    leadingIcon = Lucide.Folder,
+                    trailingIcon = Lucide.ChevronDown,
+                    badgeCount = activeAlbumCount,
+                    onClick = { albumMenuExpanded = true }
+                )
 
                 DropdownMenu(
                     expanded = albumMenuExpanded,
                     onDismissRequest = { albumMenuExpanded = false },
                     modifier = Modifier
-                        .widthIn(min = 180.dp, max = 240.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.glassBg)
-                        .border(0.5.dp, colors.glassBorder, RoundedCornerShape(16.dp))
+                        .widthIn(min = 195.dp, max = 250.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (colors.isDark) Color(0xFF1C1C1E) else Color.White)
                 ) {
-                    albumsWithCounts.forEach { (album, count) ->
+                    albumsWithCounts.forEachIndexed { idx, (album, count) ->
                         val isSelected = album == selectedAlbum
                         DropdownMenuItem(
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(40.dp),
                             text = {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1218,21 +1167,21 @@ private fun GalleryControlsBar(
                                         Icon(
                                             if (isSelected) Lucide.FolderOpen else Lucide.Folder,
                                             contentDescription = null,
-                                            tint = if (isSelected) colors.primary else colors.textMuted,
+                                            tint = if (isSelected) Color(0xFF007AFF) else colors.textMuted,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
                                             text = album,
                                             fontSize = 13.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) colors.primary else colors.textMain,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) Color(0xFF007AFF) else colors.textMain,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Text(
                                         text = "$count",
-                                        fontSize = 11.sp,
+                                        fontSize = 11.5.sp,
                                         color = colors.textMuted
                                     )
                                 }
@@ -1242,53 +1191,38 @@ private fun GalleryControlsBar(
                                 albumMenuExpanded = false
                             }
                         )
+                        if (idx < albumsWithCounts.lastIndex) {
+                            AppleSheetHairlineDivider(startIndent = 36.dp)
+                        }
                     }
                 }
             }
 
-            // 2. Media Type Filter Dropdown
+            // 2. Media Type Borderless Pill + Apple Menu
             Box {
-                Row(
-                    modifier = Modifier
-                        .clickable { filterMenuExpanded = true }
-                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    val filterIcon = when (mediaTypeFilter) {
-                        GalleryMediaTypeFilter.ALL -> Lucide.Layers
-                        GalleryMediaTypeFilter.PHOTOS -> Lucide.Image
-                        GalleryMediaTypeFilter.VIDEOS -> Lucide.Film
-                    }
-                    Icon(
-                        filterIcon,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = mediaTypeFilter.label,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textMain
-                    )
-                    Icon(
-                        Lucide.ChevronDown,
-                        contentDescription = null,
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(12.dp)
-                    )
+                val filterIcon = when (mediaTypeFilter) {
+                    GalleryMediaTypeFilter.ALL -> Lucide.Layers
+                    GalleryMediaTypeFilter.PHOTOS -> Lucide.Image
+                    GalleryMediaTypeFilter.VIDEOS -> Lucide.Film
                 }
+                AppleBorderlessPill(
+                    text = mediaTypeFilter.label,
+                    isSelected = mediaTypeFilter != GalleryMediaTypeFilter.ALL,
+                    leadingIcon = filterIcon,
+                    trailingIcon = Lucide.ChevronDown,
+                    onClick = { filterMenuExpanded = true }
+                )
 
                 DropdownMenu(
                     expanded = filterMenuExpanded,
                     onDismissRequest = { filterMenuExpanded = false },
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.glassBg)
-                        .border(0.5.dp, colors.glassBorder, RoundedCornerShape(16.dp))
+                        .widthIn(min = 160.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (colors.isDark) Color(0xFF1C1C1E) else Color.White)
                 ) {
-                    GalleryMediaTypeFilter.values().forEach { filter ->
+                    val filters = GalleryMediaTypeFilter.values()
+                    filters.forEachIndexed { idx, filter ->
                         val isSelected = filter == mediaTypeFilter
                         val icon = when (filter) {
                             GalleryMediaTypeFilter.ALL -> Lucide.Layers
@@ -1296,23 +1230,39 @@ private fun GalleryControlsBar(
                             GalleryMediaTypeFilter.VIDEOS -> Lucide.Film
                         }
                         DropdownMenuItem(
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(40.dp),
                             text = {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        icon,
-                                        contentDescription = null,
-                                        tint = if (isSelected) colors.primary else colors.textMuted,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = filter.label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) colors.primary else colors.textMain
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            icon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) Color(0xFF007AFF) else colors.textMuted,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = filter.label,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) Color(0xFF007AFF) else colors.textMain
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            Lucide.Check,
+                                            contentDescription = null,
+                                            tint = Color(0xFF007AFF),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
                                 }
                             },
                             onClick = {
@@ -1320,39 +1270,38 @@ private fun GalleryControlsBar(
                                 filterMenuExpanded = false
                             }
                         )
+                        if (idx < filters.lastIndex) {
+                            AppleSheetHairlineDivider(startIndent = 36.dp)
+                        }
                     }
                 }
             }
         }
 
-        // Right side: Sort Dropdown & Column Density Toggle
+        // Right side: Compact Borderless Sort Pill & Grid Density Pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // 3. Sort Order Dropdown (No circle background)
+            // 3. Sort Order Borderless Pill
             Box {
-                IconButton(
-                    onClick = { sortMenuExpanded = true },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        Lucide.ArrowUpDown,
-                        contentDescription = "Sort",
-                        tint = colors.textMain,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                AppleBorderlessPill(
+                    text = sortOrder.label,
+                    isSelected = sortOrder != GallerySortOrder.NEWEST,
+                    leadingIcon = Lucide.ArrowUpDown,
+                    onClick = { sortMenuExpanded = true }
+                )
 
                 DropdownMenu(
                     expanded = sortMenuExpanded,
                     onDismissRequest = { sortMenuExpanded = false },
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.glassBg)
-                        .border(0.5.dp, colors.glassBorder, RoundedCornerShape(16.dp))
+                        .widthIn(min = 165.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (colors.isDark) Color(0xFF1C1C1E) else Color.White)
                 ) {
-                    GallerySortOrder.values().forEach { sort ->
+                    val sorts = GallerySortOrder.values()
+                    sorts.forEachIndexed { idx, sort ->
                         val isSelected = sort == sortOrder
                         val icon = when (sort) {
                             GallerySortOrder.NEWEST -> Lucide.Calendar
@@ -1361,23 +1310,39 @@ private fun GalleryControlsBar(
                             GallerySortOrder.NAME -> Lucide.FileText
                         }
                         DropdownMenuItem(
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(40.dp),
                             text = {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        icon,
-                                        contentDescription = null,
-                                        tint = if (isSelected) colors.primary else colors.textMuted,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = sort.label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) colors.primary else colors.textMain
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            icon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) Color(0xFF007AFF) else colors.textMuted,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = sort.label,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) Color(0xFF007AFF) else colors.textMain
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            Lucide.Check,
+                                            contentDescription = null,
+                                            tint = Color(0xFF007AFF),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
                                 }
                             },
                             onClick = {
@@ -1385,28 +1350,26 @@ private fun GalleryControlsBar(
                                 sortMenuExpanded = false
                             }
                         )
+                        if (idx < sorts.lastIndex) {
+                            AppleSheetHairlineDivider(startIndent = 36.dp)
+                        }
                     }
                 }
             }
 
-            // 4. Grid Density Toggle (No circle background)
-            IconButton(
-                onClick = onToggleColumns,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    if (gridColumns == 3) Lucide.Grid3x3 else Lucide.LayoutGrid,
-                    contentDescription = "Grid",
-                    tint = colors.textMain,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            // 4. Grid Density Borderless Pill
+            AppleBorderlessPill(
+                text = "${gridColumns}×",
+                isSelected = false,
+                leadingIcon = if (gridColumns == 3) Lucide.Grid3x3 else Lucide.LayoutGrid,
+                onClick = onToggleColumns
+            )
         }
     }
 }
 
 /**
- * Expandable search bar
+ * Borderless Apple-style compact search bar
  */
 @Composable
 private fun GallerySearchInputRow(
@@ -1418,18 +1381,17 @@ private fun GallerySearchInputRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.glassBg)
-            .border(0.5.dp, colors.glassBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (colors.isDark) Color(0x28767680) else Color(0x16767680))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(
             Lucide.Search,
             contentDescription = null,
-            tint = colors.primary,
+            tint = Color(0xFF8E8E93),
             modifier = Modifier.size(14.dp)
         )
         BasicTextField(
@@ -1437,31 +1399,28 @@ private fun GallerySearchInputRow(
             onValueChange = onQueryChange,
             singleLine = true,
             textStyle = TextStyle(fontSize = 13.sp, color = colors.textMain),
-            cursorBrush = SolidColor(colors.primary),
+            cursorBrush = SolidColor(Color(0xFF007AFF)),
             modifier = Modifier.weight(1f),
             decorationBox = { innerTextField ->
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search...",
+                        text = "Search photos, albums, videos...",
                         fontSize = 13.sp,
-                        color = colors.textMuted
+                        color = Color(0xFF8E8E93)
                     )
                 }
                 innerTextField()
             }
         )
         if (query.isNotEmpty()) {
-            IconButton(
-                onClick = { onQueryChange("") },
-                modifier = Modifier.size(18.dp)
-            ) {
-                Icon(
-                    Lucide.X,
-                    contentDescription = "Clear",
-                    tint = colors.textMuted,
-                    modifier = Modifier.size(12.dp)
-                )
-            }
+            Icon(
+                Lucide.X,
+                contentDescription = "Clear",
+                tint = Color(0xFF8E8E93),
+                modifier = Modifier
+                    .size(14.dp)
+                    .clickable { onQueryChange("") }
+            )
         }
     }
 }
